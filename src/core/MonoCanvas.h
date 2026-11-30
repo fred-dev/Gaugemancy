@@ -24,10 +24,19 @@ public:
 	static constexpr int kCharWidth = 6;  ///< 5 px glyph + 1 px gap
 	static constexpr int kLineHeight = 8; ///< 7 px glyph + 1 px gap
 	static constexpr int kColumns = kWidth / kCharWidth; ///< 21 characters per line
+	// The menu's own size: the same font doubled (10 x 4 characters).
+	static constexpr int kBig = 2;
+	static constexpr int kBigCharWidth = kCharWidth * kBig;   ///< 12 px
+	static constexpr int kBigLineHeight = kLineHeight * kBig; ///< 16 px = 2 pages
+	static constexpr int kBigColumns = kWidth / kBigCharWidth; ///< 10 characters per line
+	static constexpr int kBigLines = kHeight / kBigLineHeight; ///< 4 lines
 
 	using Bytes = std::array<uint8_t, kBytes>;
 
 	void clear() { bytes_.fill(0); }
+	/// Drawing outside this rectangle is ignored until clearClip().
+	void setClip(int x, int y, int w, int h);
+	void clearClip() { setClip(0, 0, kWidth, kHeight); }
 	bool pixelAt(int x, int y) const;
 
 	void pixel(int x, int y, bool on = true);
@@ -59,6 +68,7 @@ public:
 
 private:
 	Bytes bytes_ {};
+	int clipX0_ = 0, clipY0_ = 0, clipX1_ = kWidth, clipY1_ = kHeight;
 };
 
 /// Cut `s` to at most `columns` characters, ending in '.' when cut.

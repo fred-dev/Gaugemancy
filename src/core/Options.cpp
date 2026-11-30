@@ -11,7 +11,11 @@ usage: Gaugemancy [options]
 
   --data <dir>            data folder (default: /media/Data on the Pi if it
                           exists, otherwise the app's bin/data folder)
-  --profile <name>        performer profile to load (default: from gaugemancy.json)
+  --preset <name>         start on this preset: its name or its file under
+                          presets/ ("Emi/emi_preset_1.json"); default: the
+                          one playing last (state.json)
+  --folder <name>         --benchmark: only the presets in this folder
+                          ("main" for the main folder)
   --headless              no window (the instrument on the Pi)
   --gui                   force the programming window
   --sensors <mode>        hardware | sim | replay:<file.csv> | auto (default)
@@ -21,7 +25,7 @@ usage: Gaugemancy [options]
   --log <level>           verbose | notice | warning | error | silent
   --log-file <file>       also write the log to a file
 
-  --selftest              check settings, samples, GPIO, ADC, accelerometer
+  --selftest              check settings, samples, GPIO, ADC, I2C devices
                           and audio devices, print a report and exit
   --benchmark [seconds]   render every preset offline with simulated squeezes
                           and report the CPU load, then exit
@@ -44,8 +48,13 @@ Options parseCommandLine(const std::vector<std::string> & args) {
 		const std::string & a = args[i];
 		if (a == "--data") {
 			o.dataRoot = needValue(i, a);
+		} else if (a == "--preset") {
+			o.preset = needValue(i, a);
+		} else if (a == "--folder") {
+			o.folder = needValue(i, a);
 		} else if (a == "--profile") {
-			o.profile = needValue(i, a);
+			needValue(i, a);
+			o.errors.push_back("--profile is gone: presets are now in folders under presets/ (use --preset or --folder)");
 		} else if (a == "--headless") {
 			o.headless = true;
 		} else if (a == "--gui") {

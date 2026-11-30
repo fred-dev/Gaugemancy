@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 """
-Create test data for Gaugemancy: demo profiles with synthetic audio and
+Create test data for Gaugemancy: demo presets with synthetic audio and
 sensor recordings, so the instrument can be tested anywhere (laptop, or the
 Raspberry Pi over SSH) without the real samples or touching the balls.
 
     python3 tools/make_test_data.py                 # into bin/data
     python3 tools/make_test_data.py /media/Data     # onto the USB stick
 
-Creates (existing files are overwritten, other profiles are not touched):
-    <data>/Demo/                 multi mode, narration, 4 presets
-        audio/tone_1..6.wav      six different synthetic textures (10 s)
-        audio/narration.wav      30 s "narration" (pitched blips)
-        presets/preset_1.json    one effect per slot, sensor mappings
-        presets/preset_2.json    STRESS: every effect on every slot
-        presets/preset_3.json    LIGHT: no slot effects, one master reverb
-        presets/preset_4.json    tilt + total pressure mappings
-    <data>/DemoAccumulated/      accumulated mode (one slot, playhead)
-    <data>/recordings/*.csv      sensor recordings for --sensors replay:<file>
+Creates (existing files are overwritten, other presets are not touched):
+    <data>/audio/Demo/tone_1..6.wav       six different synthetic textures (10 s)
+    <data>/audio/Demo/narration.wav       30 s "narration" (pitched blips)
+    <data>/presets/Demo/demo_preset_1.json  one effect per slot, sensor mappings (narration first)
+    <data>/presets/Demo/demo_preset_2.json  STRESS: every effect on every slot
+    <data>/presets/Demo/demo_preset_3.json  LIGHT: no slot effects, one master reverb
+    <data>/presets/Demo/demo_preset_4.json  tilt + total pressure mappings
+    <data>/presets/DemoAccumulated/demoaccumulated_preset_1.json  accumulated mode
+    <data>/recordings/*.csv               sensor recordings for --sensors replay:<file>
+    <data>/device.json                    only when there is none yet
 
 Only the Python standard library is used.
 """
@@ -31,7 +31,7 @@ import wave
 
 RATE = 44100
 REST = 200          # raw ADC value of a ball at rest
-FULL = 530          # raw value at full squeeze (profile sensors.maxRaw)
+FULL = 530          # raw value at full squeeze (device.json sensors.maxRaw)
 
 
 # ------------------------------------------------------------------- audio
@@ -150,26 +150,29 @@ def every_effect():
 
 def slot(index, effects, **grain_overrides):
     sensor = "sensor%d" % (index + 1)
-    return {"enabled": True, "file": "tone_%d.wav" % (index + 1), "window": "hann", "gate": "auto",
+    return {"enabled": True, "file": "Demo/tone_%d.wav" % (index + 1), "window": "hann", "gate": "auto",
             "voices": 8, "grain": grain(sensor, **grain_overrides), "effects": effects}
 
 
-def preset(name, slots, master=None, speed=0.03):
-    return {"version": 1, "name": name, "playheadSpeed": speed, "slots": slots,
-            "master": {"gain": 1.0, "effects": master or []}}
+def preset(name, slots, master=None, speed=0.03, mode="multi", narration=False):
+    return {"version": 1, "name": name, "playMode": mode, "playheadSpeed": speed, "slots": slots,
+            "master": {"gain": 1.0, "effects": master or []},
+            "narration": {
+                "enabled": narration, "file": "Demo/narration.wav", "volume": 1.0, "startWithSensor": True,
+                "autoStartDelayMs": 5000, "glitchThreshold": 0.1, "glitchStrand": 0.02, "window": "hann",
+                "grain": grain("none"), "effects": [compressor()]} if narration else {"enabled": False}}
 
 
-def profile(name, mode, presets, narration_enabled):
+def device(name):
     return {
-        "version": 1, "name": name, "logLevel": "notice", "playMode": mode,
-        "controlRateHz": 100, "presetSwitchMinIntervalMs": 2000,
-        "presets": ["presets/preset_%d.json" % (i + 1) for i in range(presets)],
-        "sensors": {"maxRaw": FULL, "activeThreshold": 0.035, "curve": "linear", "calibrationFrames": 16,
+        "version": 1, "name": name, "logLevel": "notice",
+        "controlRateHz": 200, "presetSwitchMinIntervalMs": 2000,
+        "sensors": {"maxRaw": FULL, "activeThreshold": 0.035, "curve": "linear", "calibrationFrames": 32,
                     "accumulationDenominator": 3.0, "smoothingMs": 20.0},
         "motion": {"enabled": True, "zeroAtStartup": True, "upAxis": "+z", "rangeDegrees": 45,
                    "deadzoneDegrees": 3, "smoothingMs": 80, "shakeSensitivity": 0.5, "shakeReleaseMs": 300,
-                   "calibrationFrames": 20},
-        "audio": {"sampleRate": 44100, "bufferSize": 512, "numBuffers": 3, "api": "default",
+                   "calibrationFrames": 40},
+        "audio": {"sampleRate": 44100, "bufferSize": 128, "numBuffers": 4, "api": "default",
                   "deviceName": "", "deviceId": -1, "masterGain": 0.8},
         "gestures": {"hitToChangePreset": True, "hitThreshold": 0.25, "troughThreshold": 0.08, "maxPeakMs": 300,
                      "maxTroughMs": 300, "requiredHits": 4, "minSensorsPerHit": 2},
@@ -179,10 +182,6 @@ def profile(name, mode, presets, narration_enabled):
                      "i2c": {"enabled": False}},
         "osc": {"telemetry": False, "remoteHost": "127.0.0.1", "remotePort": 1235, "control": True,
                 "controlPort": 1234, "telemetryRateHz": 20},
-        "narration": {
-            "enabled": narration_enabled, "file": "narration.wav", "volume": 1.0, "startWithSensor": True,
-            "autoStartDelayMs": 5000, "glitchThreshold": 0.1, "glitchStrand": 0.02, "window": "hann",
-            "grain": grain("none"), "effects": [compressor()]},
     }
 
 
@@ -246,40 +245,38 @@ def main():
     data = os.path.abspath(data)
     print("test data into", data)
 
-    for name in ("Demo", "DemoAccumulated"):
-        audio = os.path.join(data, name, "audio")
-        for i in range(1, 7):
-            write_wav(os.path.join(audio, "tone_%d.wav" % i), texture(i))
-        write_wav(os.path.join(audio, "narration.wav"), narration())
-        print("wrote audio in", audio)
+    audio = os.path.join(data, "audio", "Demo")
+    for i in range(1, 7):
+        write_wav(os.path.join(audio, "tone_%d.wav" % i), texture(i))
+    write_wav(os.path.join(audio, "narration.wav"), narration())
+    print("wrote audio in", audio)
 
-    demo = os.path.join(data, "Demo")
-    write_json(os.path.join(demo, "profile.json"), profile("Demo", "multi", 4, True))
-    write_json(os.path.join(demo, "presets", "preset_1.json"),
-               preset("One effect per slot", [slot(i, ONE_EFFECT_EACH[i] + [compressor()]) for i in range(6)]))
-    write_json(os.path.join(demo, "presets", "preset_2.json"),
+    demo = os.path.join(data, "presets", "Demo")
+    write_json(os.path.join(demo, "demo_preset_1.json"),
+               preset("One effect per slot", [slot(i, ONE_EFFECT_EACH[i] + [compressor()]) for i in range(6)],
+                      narration=True))
+    write_json(os.path.join(demo, "demo_preset_2.json"),
                preset("STRESS every effect", [slot(i, every_effect()) for i in range(6)]))
-    write_json(os.path.join(demo, "presets", "preset_3.json"),
+    write_json(os.path.join(demo, "demo_preset_3.json"),
                preset("LIGHT master reverb", [slot(i, []) for i in range(6)], master=[
                    effect("reverb", mix=p(0.25, 0, 1), time=p(3, 0.1, 20), density=p(0.5, 0, 1),
                           damping=p(0.5, 0, 1), hiCut=p(6000, 200, 20000), modFreq=p(0.2, 0, 20),
                           modAmount=p(0.1, 0, 1)), compressor()]))
-    write_json(os.path.join(demo, "presets", "preset_4.json"),
+    write_json(os.path.join(demo, "demo_preset_4.json"),
                preset("Tilt and total", [slot(i, [], pitch=p(0, -12, 12, "tiltX"), spread=p(0, 0, 0.3, "total"))
                                          for i in range(6)]))
 
-    acc = os.path.join(data, "DemoAccumulated")
-    write_json(os.path.join(acc, "profile.json"), profile("DemoAccumulated", "accumulated", 1, False))
-    write_json(os.path.join(acc, "presets", "preset_1.json"),
+    acc = os.path.join(data, "presets", "DemoAccumulated")
+    write_json(os.path.join(acc, "demoaccumulated_preset_1.json"),
                preset("Accumulated walk", [slot(0, [compressor()])] + [dict(slot(i, []), enabled=False) for i in range(1, 6)],
-                      speed=0.05))
+                      speed=0.05, mode="accumulated"))
 
     recordings(os.path.join(data, "recordings"))
 
-    root = os.path.join(data, "gaugemancy.json")
-    if not os.path.exists(root):
-        write_json(root, {"version": 1, "activeProfile": "Demo"})
-    print("\nTry:  bin/Gaugemancy --profile Demo --sensors replay:%s" % os.path.join(data, "recordings", "each_ball.csv"))
+    if not os.path.exists(os.path.join(data, "device.json")):
+        write_json(os.path.join(data, "device.json"), device("Demo"))
+    print("\nTry:  bin/Gaugemancy --preset Demo/demo_preset_1.json --sensors replay:%s"
+          % os.path.join(data, "recordings", "each_ball.csv"))
     return 0
 
 

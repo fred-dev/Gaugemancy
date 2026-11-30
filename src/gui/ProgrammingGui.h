@@ -7,7 +7,7 @@
 // layout collapses, scrolls or moves when something else changes, so the hand
 // learns where things are. The window is a fixed grid (PanelLayout):
 //
-//   top bar      profile, preset buttons, save / reload, Settings, Log
+//   top bar      device name, preset list (by folder), save / reload, Settings, Log
 //   left column  the instrument: 3D view, sensor faders (input AND meter),
 //                squeeze ramp, performance buttons
 //   tile row     Slot 1..6, Master, Narration - what the editor below shows
@@ -21,7 +21,7 @@
 // the tables are padded with blank rows and unused controls are greyed out
 // instead of removed.
 //
-// Settings (set-once profile, device, hardware and network options) and the
+// Settings (this preset; then the device: audio, hardware, network) and the
 // message log are a different context: each takes over the editor area while
 // it is open, and selecting a tile closes it again.
 //
@@ -102,7 +102,7 @@ private:
 	void drawSourcePanel();
 	void drawSlotSource(SlotSettings & slot, int index);
 	void drawMasterSource();
-	/// Preset gain, profile gain and the output meters, at the foot of the
+	/// Preset gain, device volume and the output meters, at the foot of the
 	/// Source panel whatever tile is selected.
 	void drawMasterGains();
 	void drawNarrationSource(NarrationSettings & narration);
@@ -114,7 +114,8 @@ private:
 	// Take over the editor area while open.
 	void drawSettingsPanel();
 	void drawLogPanel();
-	void drawProfileSection();
+	void drawPresetSection();
+	void drawDeviceSection();
 
 	// Tiles (drawn with openFrameworks, not ImGui).
 	void drawSlotTiles();
@@ -182,8 +183,11 @@ private:
 	// Values edited in the GUI that are not settings fields.
 	int sourceChoice_ = 0;
 	std::string recordFile_ = "recording.csv";
-	std::string newProfileName_;
-	bool newProfileFromCurrent_ = true;
+	std::string newPresetName_;
+	std::string newPresetFolder_;
+	int newPresetFolderIndex_ = 0;
+	int deviceTemplateIndex_ = 0;
+	bool newPresetFromCurrent_ = true;
 	SensorSimulator::RampSettings ramp_;
 	std::array<float, kNumSensors> simLevels_ {};
 };

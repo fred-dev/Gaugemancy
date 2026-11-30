@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "name": "DemoAccumulated",
+  "logLevel": "notice",
+  "controlRateHz": 100,
+  "presetSwitchMinIntervalMs": 2000,
+  "sensors": {
+    "maxRaw": 530,
+    "activeThreshold": 0.035,
+    "curve": "linear",
+    "calibrationFrames": 16,
+    "accumulationDenominator": 3.0,
+    "smoothingMs": 20.0
+  },
+  "motion": {
+    "enabled": true,
+    "zeroAtStartup": true,
+    "upAxis": "+z",
+    "rangeDegrees": 45,
+    "deadzoneDegrees": 3,
+    "smoothingMs": 80,
+    "shakeSensitivity": 0.5,
+    "shakeReleaseMs": 300,
+    "calibrationFrames": 20
+  },
+  "audio": {
+    "sampleRate": 44100,
+    "bufferSize": 128,
+    "numBuffers": 4,
+    "api": "default",
+    "deviceName": "",
+    "deviceId": -1,
+    "masterGain": 0.8
+  },
+  "gestures": {
+    "hitToChangePreset": true,
+    "hitThreshold": 0.25,
+    "troughThreshold": 0.08,
+    "maxPeakMs": 300,
+    "maxTroughMs": 300,
+    "requiredHits": 4,
+    "minSensorsPerHit": 2
+  },
+  "hardware": {
+    "spiDevice": "/dev/spidev0.0",
+    "adcChannels": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "buttonPin": 19,
+    "buttonActiveLow": true,
+    "blueLedPin": 5,
+    "redLedPin": 6,
+    "relayPin": 13,
+    "relayPulseMs": 400,
+    "clickTimeoutMs": 240,
+    "longPressQuits": true,
+    "shutdownOnQuit": true,
+    "i2c": {
+      "enabled": false
+    }
+  },
+  "osc": {
+    "telemetry": false,
+    "remoteHost": "127.0.0.1",
+    "remotePort": 1235,
+    "control": true,
+    "controlPort": 1234,
+    "telemetryRateHz": 20
+  }
+}

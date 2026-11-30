@@ -28,7 +28,7 @@ fi
 
 step "Run the I2C bus at 400 kHz (the screen redraws 4x faster than at the default 100 kHz)"
 # Units without the I2C screen are not affected: the app only opens the bus
-# when the profile's hardware.i2c.enabled is on.
+# when device.json's hardware.i2c.enabled is on.
 CONFIG=/boot/firmware/config.txt
 [[ -f $CONFIG ]] || CONFIG=/boot/config.txt
 if grep -qE '^dtparam=i2c_arm=on,i2c_arm_baudrate=400000$' "$CONFIG"; then
@@ -57,6 +57,19 @@ for group in gpio spi i2c audio; do
 	fi
 done
 echo "(log out and back in, or reboot, for new groups to apply)"
+
+step "Data stick: one device.json + preset folders"
+# Sticks from before 2026-11-30 have one folder per performer (profile.json).
+# tools/migrate_to_device.py converts them; nothing is deleted (the old files
+# go to _old_profiles/ on the stick). DATA=/path overrides /media/Data.
+DATA="${DATA:-/media/Data}"
+if [[ -d "$DATA/presets" || -f "$DATA/device.json" ]]; then
+	echo "already converted: $DATA"
+elif compgen -G "$DATA/*/profile.json" >/dev/null; then
+	python3 "$APP_DIR/tools/migrate_to_device.py" --data "$DATA"
+else
+	echo "no data stick at $DATA (mount it, then run: python3 tools/migrate_to_device.py --data $DATA --dry-run)"
+fi
 
 step "Check the build tools and the Gaugemancy addons"
 OF_ROOT="$(cd "$APP_DIR/../../.." && pwd)"
@@ -94,5 +107,5 @@ if [[ $INSTALL_SERVICE -eq 1 ]]; then
 fi
 
 step "Done. Next: reboot (new groups, I2C speed), build (make -j3 Release), then bin/Gaugemancy --selftest"
-echo "Units with the I2C screen + motion sensor: set hardware.i2c.enabled in the profile (Settings in the"
-echo "programming GUI, or tools/update_profiles_i2c.py <data folder> --enable <Profile>)."
+echo "Units with the I2C screen + motion sensor: set hardware.i2c.enabled in $DATA/device.json (or in"
+echo "Settings in the programming GUI). Units without it leave it off."

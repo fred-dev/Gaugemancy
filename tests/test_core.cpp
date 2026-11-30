@@ -609,25 +609,39 @@ TEST(preset_json_round_trip) {
 	CHECK(back.masterEffects.size() == 1 && back.masterEffects[0].type == "reverb");
 }
 
-TEST(profile_json_round_trip) {
-	ProfileSettings p;
-	p.name = "Fred";
-	p.playMode = PlayMode::Accumulated;
+TEST(device_json_round_trip) {
+	DeviceSettings p;
+	p.name = "Fable";
 	p.sensors.curve = Curve::Quartic;
 	p.audio.deviceName = "USB Audio";
+	p.audio.masterGain = 0.5f;
 	p.hardware.adcChannels = { 5, 4, 3, 2, 1, 0 };
-	p.narration.enabled = true;
-	p.narration.file = "narr.wav";
-	p.presetFiles = { "presets/a.json", "presets/b.json" };
+	p.presetSwitchMinIntervalMs = 1234;
 	Warnings w;
-	ProfileSettings back = profileFromJson(toJson(p), w);
+	DeviceSettings back = deviceFromJson(toJson(p), w);
 	CHECK(w.empty());
-	CHECK(back.playMode == PlayMode::Accumulated);
+	CHECK(back.name == "Fable");
 	CHECK(back.sensors.curve == Curve::Quartic);
 	CHECK(back.audio.deviceName == "USB Audio");
+	CHECK_NEAR(back.audio.masterGain, 0.5f, 1e-6);
 	CHECK(back.hardware.adcChannels[0] == 5);
-	CHECK(back.narration.enabled && back.narration.file == "narr.wav");
-	CHECK(back.presetFiles.size() == 2);
+	CHECK(back.presetSwitchMinIntervalMs == 1234);
+	CHECK(!toJson(p).contains("narration")); // sound belongs to the presets
+	CHECK(!toJson(p).contains("playMode"));
+}
+
+TEST(preset_keeps_play_mode_and_narration) {
+	PresetSettings p;
+	p.playMode = PlayMode::Accumulated;
+	p.narration.enabled = true;
+	p.narration.file = "Emi/narr.wav";
+	Warnings w;
+	PresetSettings back = presetFromJson(toJson(p), w);
+	CHECK(w.empty());
+	CHECK(back.playMode == PlayMode::Accumulated);
+	CHECK(back.narration.enabled && back.narration.file == "Emi/narr.wav");
+	PresetSettings plain;
+	CHECK(toJson(plain)["narration"].size() == 1); // just {"enabled": false}
 }
 
 TEST(json_reader_is_forgiving) {
@@ -647,31 +661,47 @@ TEST(json_reader_is_forgiving) {
 	CHECK_NEAR(p.masterGain, 1.0f, 1e-6);
 }
 
-TEST(store_saves_and_loads_profiles) {
+TEST(store_lists_presets_by_folder_in_natural_order) {
 	namespace fs = std::filesystem;
 	fs::path root = fs::temp_directory_path() / "gm_test_store";
 	fs::remove_all(root);
 	SettingsStore store(root.string());
 	std::string error;
-	CHECK(store.createProfile("Tester", error));
-	CHECK(!store.createProfile("Tester", error)); // never overwrites
-	RootSettings rs;
-	rs.activeProfile = "Tester";
-	CHECK(store.saveRoot(rs, error));
+	PresetSettings p;
+	for (const char * id : { "Zebra.json", "alpha.json", "Emi/emi_preset_10.json", "Emi/emi_preset_2.json",
+			 "Chandra/x.json", "_old/ignored.json", "Emi/_draft.json" }) {
+		p.name = id;
+		CHECK(store.savePreset(id, p, error));
+	}
+	std::ofstream(root / "presets" / "notes.txt") << "not a preset";
+	std::vector<PresetEntry> entries = store.listPresets();
+	CHECK(entries.size() == 5);
+	CHECK(entries[0].id == "alpha.json" && entries[0].folder.empty()); // main folder first
+	CHECK(entries[1].id == "Zebra.json");
+	CHECK(entries[2].folder == "Chandra");
+	CHECK(entries[3].id == "Emi/emi_preset_2.json" && entries[3].folder == "Emi"); // 2 before 10
+	CHECK(entries[4].id == "Emi/emi_preset_10.json");
+	CHECK(store.listFolders() == std::vector<std::string>({ "Chandra", "Emi" }));
 
-	LoadedProfile loaded = store.loadActiveProfile();
-	CHECK(loaded.profileFileFound);
-	CHECK(loaded.profile.name == "Tester");
-	CHECK(loaded.presets.size() == 1);
-
-	loaded.presets[0].name = "Changed";
-	CHECK(store.savePreset(loaded.profile, 0, loaded.presets[0], error));
-	CHECK(store.loadProfile("Tester").presets[0].name == "Changed");
-	CHECK(!fs::exists(store.profileFilePath("Tester") + ".tmp"));
-
-	auto names = store.listProfiles();
-	CHECK(names.size() == 1 && names[0] == "Tester");
-	CHECK(store.audioPath("Tester", "a.wav") == (root / "Tester" / "audio" / "a.wav").lexically_normal().string());
+	DeviceSettings device;
+	device.name = "Tester";
+	CHECK(store.saveDevice(device, error));
+	LoadedLibrary lib = store.loadLibrary();
+	CHECK(lib.deviceFileFound && lib.device.name == "Tester");
+	CHECK(lib.presets.size() == 5 && lib.presets[3].name == "Emi/emi_preset_2.json");
+	CHECK(!fs::exists(store.deviceFilePath() + ".tmp"));
+	CHECK(store.audioPath("Emi/a.wav") == (root / "audio" / "Emi" / "a.wav").lexically_normal().string());
+	CHECK(store.newPresetId("Emi", "emi_preset_2") == "Emi/emi_preset_2 2.json"); // never overwrites
+	CHECK(store.newPresetId("", "A/B: c") == "A_B_ c.json");
+	DeviceSettings emi;
+	emi.name = "Emi";
+	emi.sensors.maxRaw = 1000;
+	CHECK(SettingsStore::writeJsonFileAtomic(store.devicesDir() + "/Emi.json", toJson(emi), error));
+	CHECK(store.listDeviceTemplates() == std::vector<std::string>({ "Emi" }));
+	DeviceSettings loadedEmi;
+	Warnings tw;
+	CHECK(store.loadDeviceTemplate("Emi", loadedEmi, tw) && loadedEmi.sensors.maxRaw == 1000);
+	CHECK(store.listPresets().size() == 5); // templates are not presets
 	fs::remove_all(root);
 }
 
@@ -679,14 +709,29 @@ TEST(store_reports_missing_and_broken_files) {
 	namespace fs = std::filesystem;
 	fs::path root = fs::temp_directory_path() / "gm_test_store_broken";
 	fs::remove_all(root);
-	fs::create_directories(root / "Broken");
-	std::ofstream(root / "Broken" / "profile.json") << "{ not json";
+	fs::create_directories(root / "presets");
+	std::ofstream(root / "device.json") << "{ not json";
+	std::ofstream(root / "presets" / "bad.json") << "{ not json";
 	SettingsStore store(root.string());
-	LoadedProfile loaded = store.loadProfile("Broken");
-	CHECK(!loaded.profileFileFound);
-	CHECK(!loaded.warnings.empty());
-	CHECK(loaded.presets.size() == 1); // defaults still give a playable preset
+	LoadedLibrary lib = store.loadLibrary();
+	CHECK(!lib.deviceFileFound);
+	CHECK(lib.warnings.size() >= 2);
+	CHECK(lib.presets.size() == 1); // defaults still give a playable preset
+	fs::remove_all(root / "presets");
+	CHECK(store.loadLibrary().presets.size() == 1); // no presets at all: one empty one
+	fs::create_directories(root / "Fred");
+	std::ofstream(root / "Fred" / "profile.json") << "{}";
+	CHECK(store.hasOldLayout());                     // says it needs converting
 	fs::remove_all(root);
+}
+
+TEST(natural_order_ignores_case_and_reads_numbers) {
+	CHECK(SettingsStore::naturalLess("preset_2", "preset_10"));
+	CHECK(!SettingsStore::naturalLess("preset_10", "preset_2"));
+	CHECK(SettingsStore::naturalLess("alpha", "Beta"));
+	CHECK(SettingsStore::naturalLess("a 01", "a 2"));
+	CHECK(SettingsStore::entryFor("Emi/x.json").folder == "Emi");
+	CHECK(SettingsStore::entryFor("x.json").folder.empty());
 }
 
 // ================================================================== options
@@ -699,10 +744,10 @@ TEST(options_defaults) {
 }
 
 TEST(options_parse_everything) {
-	Options o = parseCommandLine({ "app", "--data", "/media/Data", "--profile", "Fred", "--headless",
+	Options o = parseCommandLine({ "app", "--data", "/media/Data", "--preset", "Emi/emi_preset_1.json", "--headless",
 		"--sensors", "replay:take.csv", "--no-loop", "--record", "out.csv", "--log", "verbose", "--benchmark", "5" });
 	CHECK(o.errors.empty());
-	CHECK(o.dataRoot == "/media/Data" && o.profile == "Fred" && o.headless);
+	CHECK(o.dataRoot == "/media/Data" && o.preset == "Emi/emi_preset_1.json" && o.headless);
 	CHECK(o.sensors == SensorMode::Replay && o.replayFile == "take.csv" && !o.loopReplay);
 	CHECK(o.recordFile == "out.csv" && o.logLevel == "verbose");
 	CHECK(o.command == Command::Benchmark);
@@ -712,6 +757,7 @@ TEST(options_parse_everything) {
 TEST(options_report_mistakes) {
 	Options o = parseCommandLine({ "app", "--bogus", "--sensors", "elbow", "--data" });
 	CHECK(o.errors.size() == 3);
+	CHECK(parseCommandLine({ "app", "--profile", "Fred" }).errors.size() == 1); // gone: says what to use
 	Options xcode = parseCommandLine({ "app", "-NSDocumentRevisionsDebugMode", "YES" });
 	CHECK(xcode.errors.empty());
 }
@@ -837,16 +883,16 @@ TEST(crossfade_zero_length_is_a_cut_and_stalls_do_not_jump) {
 	CHECK_NEAR(f.progress(), 0.05f, 1e-5);
 }
 
-TEST(profile_json_keeps_preset_fade) {
-	ProfileSettings p;
+TEST(device_json_keeps_preset_fade) {
+	DeviceSettings p;
 	CHECK(p.presetFadeMs == 1500);
 	p.presetFadeMs = 2750;
 	Warnings w;
-	ProfileSettings back = profileFromJson(toJson(p), w);
+	DeviceSettings back = deviceFromJson(toJson(p), w);
 	CHECK(back.presetFadeMs == 2750);
 	Json j = toJson(p);
 	j["presetFadeMs"] = 999999;
-	CHECK(profileFromJson(j, w).presetFadeMs <= 10000);
+	CHECK(deviceFromJson(j, w).presetFadeMs <= 10000);
 }
 
 // ============================================================ gyro + motion
@@ -963,7 +1009,7 @@ TEST(recording_keeps_gyro_and_reads_old_files) {
 // =================================================================== I2C ---
 
 TEST(i2c_settings_round_trip_and_default_off) {
-	ProfileSettings p;
+	DeviceSettings p;
 	CHECK(!p.hardware.i2c.enabled); // units without the hardware: nothing opened
 	p.hardware.i2c.enabled = true;
 	p.hardware.i2c.imuAddress = 0x6B;
@@ -971,7 +1017,7 @@ TEST(i2c_settings_round_trip_and_default_off) {
 	p.hardware.panel.lockHome = false;
 	p.motion.spinRangeDps = 250.0f;
 	Warnings w;
-	ProfileSettings back = profileFromJson(toJson(p), w);
+	DeviceSettings back = deviceFromJson(toJson(p), w);
 	CHECK(w.empty());
 	CHECK(back.hardware.i2c.enabled);
 	CHECK(back.hardware.i2c.imuAddress == 0x6B);
@@ -982,30 +1028,32 @@ TEST(i2c_settings_round_trip_and_default_off) {
 }
 
 TEST(old_lis3dh_keys_are_ignored_but_the_bus_is_kept) {
-	Json j = toJson(ProfileSettings {});
+	Json j = toJson(DeviceSettings {});
 	j["hardware"].erase("i2c");
 	j["hardware"]["accelerometer"] = true;
 	j["hardware"]["accelAddress"] = 24;
 	j["hardware"]["i2cBus"] = "/dev/i2c-3";
 	Warnings w;
-	ProfileSettings p = profileFromJson(j, w);
+	DeviceSettings p = deviceFromJson(j, w);
 	CHECK(w.empty());
 	CHECK(!p.hardware.i2c.enabled);
 	CHECK(p.hardware.i2c.bus == "/dev/i2c-3");
 }
 
-TEST(profile_state_remembers_the_last_preset) {
+TEST(device_state_remembers_the_last_preset) {
 	namespace fs = std::filesystem;
 	fs::path dir = fs::temp_directory_path() / "gm_state_test";
 	fs::remove_all(dir);
-	fs::create_directories(dir / "P");
+	fs::create_directories(dir);
 	SettingsStore store(dir.string());
-	CHECK(store.loadState("P").lastPreset == 0); // no file yet
-	ProfileState state;
-	state.lastPreset = 4;
+	CHECK(store.loadState().lastPreset.empty()); // no file yet
+	DeviceState state;
+	state.lastPreset = "Emi/emi_preset_2.json";
 	std::string error;
-	CHECK(store.saveState("P", state, error));
-	CHECK(store.loadState("P").lastPreset == 4);
+	CHECK(store.saveState(state, error));
+	CHECK(store.loadState().lastPreset == "Emi/emi_preset_2.json");
+	std::ofstream(store.stateFilePath()) << R"({"lastPreset": 4})"; // the old numeric form
+	CHECK(store.loadState().lastPreset.empty());
 	fs::remove_all(dir);
 }
 
@@ -1069,6 +1117,8 @@ struct FakeHost : PanelHost {
 
 	int presetCount() const override { return presets; }
 	std::string presetName(int i) const override { return "Preset " + std::to_string(i + 1); }
+	std::vector<std::string> folders; ///< per preset; empty = all in the main folder
+	std::string presetFolder(int i) const override { return i < static_cast<int>(folders.size()) ? folders[i] : ""; }
 	int currentPreset() const override { return current; }
 	int queuedPreset() const override { return queued; }
 	bool presetFading() const override { return false; }
@@ -1158,6 +1208,50 @@ TEST(menu_choose_a_preset_from_the_list) {
 	d.push();
 	CHECK(d.host.current == 2);
 	CHECK(d.menu.screen() == PanelMenu::Screen::Home);
+}
+
+TEST(menu_presets_are_grouped_by_folder) {
+	MenuDriver d;
+	d.host.presets = 5;
+	d.host.folders = { "", "", "Emi", "Emi", "Fred" };
+	d.host.current = 3; // Emi's second preset
+	d.step(PanelInput {});
+	d.hold(1100);
+	d.turn(1); // Presets
+	d.push();
+	CHECK(d.menu.screen() == PanelMenu::Screen::Presets);
+	// < Back, preset 1, preset 2, Emi >, Fred >: starts on Emi, the folder playing.
+	d.push();
+	CHECK(d.menu.screen() == PanelMenu::Screen::Folder);
+	d.turn(-1); // from Emi's second preset to its first
+	d.push();
+	CHECK(d.host.current == 2);
+	CHECK(d.menu.screen() == PanelMenu::Screen::Home);
+	d.hold(1100);
+	d.turn(1);
+	d.push();
+	d.turn(1); // Emi > -> Fred >
+	d.push();
+	d.turn(1);
+	d.push();
+	CHECK(d.host.current == 4);
+}
+
+TEST(menu_big_text_wraps_and_long_names_slide) {
+	CHECK(PanelMenu::wrap("Hold knob for menu", 10, 2) == std::vector<std::string>({ "Hold knob", "for menu" }));
+	CHECK(PanelMenu::wrap("one two three four five", 10, 2).back() == "three fou."); // cut short: ends in "."
+	CHECK(PanelMenu::wrap("Saved", 10, 2) == std::vector<std::string>({ "Saved" }));
+	CHECK(PanelMenu::formatDbShort(0.5f) == "-6");
+	MenuDriver d;
+	d.step(PanelInput {});
+	MonoCanvas c;
+	d.menu.render(c, d.now, d.host);
+	CHECK(d.menu.isLive());
+	d.host.panel.lockHome = false;
+	d.push();
+	d.turn(4); // a short row in the menu: nothing slides
+	d.menu.render(c, d.now, d.host);
+	CHECK(!d.menu.isLive());
 }
 
 TEST(menu_volume_is_heard_at_once_and_saved_only_when_asked) {

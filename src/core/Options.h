@@ -35,7 +35,8 @@ enum class Command {
 struct Options {
 	Command command = Command::Run;
 	std::string dataRoot;           ///< empty = platform default
-	std::string profile;            ///< empty = the profile named in gaugemancy.json
+	std::string preset;             ///< start on this preset (name or id); empty = the last one
+	std::string folder;             ///< --benchmark: only this folder ("main" = the main folder)
 	bool headless = false;
 	bool forceGui = false;
 	SensorMode sensors = SensorMode::Auto;
@@ -43,7 +44,7 @@ struct Options {
 	bool loopReplay = true;
 	std::string recordFile;
 	float benchmarkSeconds = 10.0f;
-	std::string logLevel;           ///< empty = from the profile
+	std::string logLevel;           ///< empty = from device.json
 	std::string logFile;
 	bool noAudio = false;           ///< run without opening a sound device
 	std::vector<std::string> errors;

@@ -48,6 +48,14 @@ for addon in ofxMidi ofxImGui; do
 	fi
 done
 
+step "Data stick: one device.json + preset folders (converts an old stick once; nothing is deleted)"
+DATA="${DATA:-/media/Data}"
+if [[ ! -d "$DATA/presets" && ! -f "$DATA/device.json" ]] && compgen -G "$DATA/*/profile.json" >/dev/null; then
+	python3 "$APP_DIR/tools/migrate_to_device.py" --data "$DATA"
+else
+	echo "nothing to convert in $DATA"
+fi
+
 step "Unit tests"
 make -C "$APP_DIR/tests"
 

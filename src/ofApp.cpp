@@ -30,7 +30,7 @@ void ofApp::setup() {
 	// FramePacer.h) and the loop sleeps in update() instead.
 	ofSetFrameRate(0);
 	ofSetVerticalSync(false);
-	pacer_.setRate(instrument_.profile().controlRateHz);
+	pacer_.setRate(instrument_.device().controlRateHz);
 
 	if (withGui_) {
 		gui_ = std::make_unique<gm::ProgrammingGui>(instrument_);
@@ -65,7 +65,7 @@ void ofApp::exit() {
 	if (!powerOff) return;
 #if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
 	// Only a Raspberry Pi build can power its machine off. Quitting on a Mac,
-	// Windows or desktop Linux never does, whatever the profile says.
+	// Windows or desktop Linux never does, whatever device.json says.
 	ofLogWarning("gaugemancy") << "powering off";
 	// Needs the passwordless sudo rule that scripts/pi/install.sh installs
 	// (/etc/sudoers.d/gaugemancy-poweroff).

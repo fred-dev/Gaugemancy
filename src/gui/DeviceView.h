@@ -9,7 +9,7 @@
 //   sensor 1 = top, sensor 2 = bottom, and on the four sides, going round,
 //   sensor 3 = side A upper, 4 = side B lower, 5 = side C upper, 6 = side D lower.
 // (This numbering is for the picture; the ADC channel of each sensor is set in
-// the profile's hardware.adcChannels.)
+// device.json's hardware.adcChannels.)
 //
 // What it shows: sensor balls squash and light up with pressure, a small core
 // inside each glows as its pressure sensor is activated, plain balls stay grey.

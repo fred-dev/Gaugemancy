@@ -163,3 +163,8 @@ Also proposed:
 5. The last preset is remembered across restarts, on the Pi and on a laptop (`state.json`).
 6. A master switch `hardware.i2c.enabled` turns the screen and the motion sensor off for units
    without them; they run the same software with nothing opened on the bus.
+7. (later the same day) No more profiles: one `device.json` per instrument holds
+   every audio and hardware setting; presets live in `presets/` and folders
+   under it, and carry only sound (with play mode and narration). The screen
+   uses large type (10 x 4 characters). See tests/CLAUDE.md, "Device settings
+   + preset folders".

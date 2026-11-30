@@ -45,71 +45,63 @@ bool Instrument::setup(const Options & options, const std::string & dataRoot) {
 	options_ = options;
 	store_.setDataRoot(dataRoot);
 
-	// 1. Settings.
-	if (options.profile.empty()) {
-		loaded_ = store_.loadActiveProfile();
-	} else {
-		loaded_ = store_.loadProfile(options.profile);
-	}
-	applyLogLevel(options.logLevel.empty() ? loaded_.profile.logLevel : options.logLevel);
-	note("data folder " + dataRoot + ", profile '" + loaded_.profile.name + "', "
-		+ std::to_string(loaded_.presets.size()) + " preset(s)");
-	for (const std::string & warning : loaded_.warnings) {
+	// 1. Settings: the device and every preset.
+	lib_ = store_.loadLibrary();
+	applyLogLevel(options.logLevel.empty() ? lib_.device.logLevel : options.logLevel);
+	note("data folder " + dataRoot + ", device '" + lib_.device.name + "', " + std::to_string(lib_.presets.size())
+		+ " preset(s) in " + std::to_string(store_.listFolders().size()) + " folder(s) + the main folder");
+	for (const std::string & warning : lib_.warnings) {
 		note(warning, true);
-	}
-	if (loaded_.presets.empty()) {
-		loaded_.presets.emplace_back();
 	}
 
 	// 2. Hardware panel (button, LEDs, relay) - silently absent on a laptop.
 	std::string panelReport;
-	if (panel_.open(loaded_.profile.hardware, panelReport)) {
+	if (panel_.open(lib_.device.hardware, panelReport)) {
 		note("control panel ready");
 		panel_.playStartupSequenceBlocking();
 	} else if (hardwareExpected()) {
 		note("control panel: " + panelReport, true);
 	}
-	button_.setClickTimeout(static_cast<uint64_t>(loaded_.profile.hardware.clickTimeoutMs));
+	button_.setClickTimeout(static_cast<uint64_t>(lib_.device.hardware.clickTimeoutMs));
 
 	// 2b. I2C bus (screen, knob, motion sensor) on its own thread, if switched on.
 	startI2c();
 
 	// 3. Sensors.
-	processor_.configure(loaded_.profile.sensors, loaded_.profile.motion);
-	gesture_.configure(loaded_.profile.gestures);
+	processor_.configure(lib_.device.sensors, lib_.device.motion);
+	gesture_.configure(lib_.device.gestures);
 	openSensors(options.sensors, options.replayFile);
 	if (!options.recordFile.empty()) {
 		startRecording(options.recordFile);
 	}
 
-	// 4. Audio, starting with the preset that was playing last time.
-	presetIndex_ = std::clamp(store_.loadState(loaded_.profile.name).lastPreset, 0,
-		static_cast<int>(loaded_.presets.size()) - 1);
+	// 4. Audio, starting with the preset asked for, else the one playing last time.
+	int start = options.preset.empty() ? -1 : findPreset(options.preset);
+	if (!options.preset.empty() && start < 0) note("no preset '" + options.preset + "'", true);
+	if (start < 0) start = std::max(0, findPreset(store_.loadState().lastPreset));
+	presetIndex_ = start;
 	if (!options.noAudio) {
 		std::string report;
-		audioOpen_ = audio_.startDevice(resolveAudioSettings(loaded_.profile.audio), report);
+		audioOpen_ = audio_.startDevice(resolveAudioSettings(lib_.device.audio), report);
 		note(report, !audioOpen_);
-	}
-	for (const std::string & problem : audio_.loadNarration(loaded_.profile.narration, audioResolver())) {
-		note(problem, true);
 	}
 	loadCurrentPreset();
 
 	// 5. Remote control.
-	std::string oscReport = remote_.setup(loaded_.profile.osc);
+	std::string oscReport = remote_.setup(lib_.device.osc);
 	if (!oscReport.empty()) note(oscReport);
 
-	// 6. Start in the right mode.
+	// 6. Start in the right mode: the preset's narration first, if it has one.
 	startMs_ = lastUpdateMs_ = nowMs_ = ofGetElapsedTimeMillis();
-	modes_.start(loaded_.profile.narration, audio_.narration().isLoaded(), nowMs_);
+	startPresetNarration(true);
 
 	// 7. Speaker on - last, once everything above is actually ready.
-	panel_.pulseRelayBlocking(loaded_.profile.hardware.relayPulseMs);
+	panel_.pulseRelayBlocking(lib_.device.hardware.relayPulseMs);
 	return true;
 }
 
 void Instrument::startI2c() {
-	const I2cSettings & settings = loaded_.profile.hardware.i2c;
+	const I2cSettings & settings = lib_.device.hardware.i2c;
 	if (i2c_) i2c_->stop();
 	if (!settings.enabled || !hardwareExpected()) {
 		// Off: nothing on the bus is opened, a unit without the hardware
@@ -119,7 +111,7 @@ void Instrument::startI2c() {
 		return;
 	}
 	if (!i2c_) i2c_ = std::make_unique<I2cPanel>();
-	i2c_->start(settings, loaded_.profile.hardware.panel);
+	i2c_->start(settings, lib_.device.hardware.panel);
 	panelUi_.attach(i2c_.get());
 	note("I2C on " + settings.bus + ": screen " + std::string(settings.display ? "yes" : "no") + ", motion sensor "
 		+ std::string(settings.motionSensor ? "yes" : "no"));
@@ -151,7 +143,7 @@ void Instrument::openSensors(SensorMode mode, const std::string & replayFile) {
 	if (mode == SensorMode::Replay) {
 		sensors_ = makeReplaySensorSource(replayFile, options_.loopReplay);
 	} else if (mode == SensorMode::Hardware || mode == SensorMode::Auto) {
-		sensors_ = makeHardwareSensorSource(loaded_.profile.hardware, i2c());
+		sensors_ = makeHardwareSensorSource(lib_.device.hardware, i2c());
 	} else {
 		sensors_ = makeSimulatedSensorSource(simulator_);
 	}
@@ -181,18 +173,28 @@ std::string Instrument::sensorSourceName() const {
 }
 
 PathResolver Instrument::audioResolver() const {
-	std::string profileName = loaded_.profile.name;
 	const SettingsStore & store = store_;
-	return [&store, profileName](const std::string & file) { return store.audioPath(profileName, file); };
+	return [&store](const std::string & file) { return store.audioPath(file); };
+}
+
+int Instrument::findPreset(const std::string & nameOrId) const {
+	if (nameOrId.empty()) return -1;
+	for (size_t i = 0; i < lib_.entries.size(); ++i) {
+		if (lib_.entries[i].id == nameOrId || lib_.entries[i].id == nameOrId + ".json") return static_cast<int>(i);
+	}
+	for (size_t i = 0; i < lib_.presets.size(); ++i) {
+		if (lib_.presets[i].name == nameOrId) return static_cast<int>(i);
+	}
+	return -1;
 }
 
 // ===================================================================== presets
 
 void Instrument::loadCurrentPreset() {
 	const PresetSettings & p = preset();
-	note("preset " + std::to_string(presetIndex_ + 1) + " '" + p.name + "'");
+	note("preset '" + p.name + "' (" + presetEntry().id + ")");
 	pendingPreset_ = -1;
-	float fadeMs = static_cast<float>(loaded_.profile.presetFadeMs);
+	float fadeMs = static_cast<float>(lib_.device.presetFadeMs);
 	for (const std::string & problem : audio_.loadPreset(p, audioResolver(), fadeMs)) {
 		note(problem, true);
 	}
@@ -200,42 +202,97 @@ void Instrument::loadCurrentPreset() {
 	updateLeds();
 }
 
-void Instrument::selectPreset(int index) {
-	int count = static_cast<int>(loaded_.presets.size());
+void Instrument::selectPreset(int index, bool startNarration) {
+	int count = static_cast<int>(lib_.presets.size());
 	if (count == 0) return;
 	index = ((index % count) + count) % count;
 	if (audio_.isFading()) {
 		// One crossfade at a time: remember the request (the latest wins)
 		// and start it when the running fade has finished.
 		pendingPreset_ = index;
-		note("preset " + std::to_string(index + 1) + " queued until the crossfade ends");
+		pendingNarration_ = startNarration;
+		note("preset '" + lib_.presets[index].name + "' queued until the crossfade ends");
 		return;
 	}
+	bool narrationRunning = modes_.mode() != Mode::Granular;
 	presetIndex_ = index;
 	lastPresetSwitchMs_ = nowMs_;
 	loadCurrentPreset();
 	rememberPreset();
+	// A narration belongs to its preset: it starts when the preset is chosen
+	// on purpose, and a running one makes way for the new preset's (or none).
+	// Button and gesture changes while playing leave the slots playing.
+	if (startNarration || narrationRunning) startPresetNarration(true);
+}
+
+void Instrument::startPresetNarration(bool restart) {
+	if (!restart) return;
+	const NarrationSettings & n = preset().narration;
+	bool wanted = n.enabled && !n.skip;
+	if (modes_.mode() != Mode::Granular) modes_.skipNarration(); // stop the one playing
+	std::string file = wanted ? n.file : std::string();
+	if (file != narrationFile_ || (wanted && !audio_.narration().isLoaded())) {
+		NarrationSettings load = n;
+		load.enabled = wanted;
+		for (const std::string & problem : audio_.loadNarration(load, audioResolver())) note(problem, true);
+		narrationFile_ = file;
+	}
+	modes_.start(n, wanted && audio_.narration().isLoaded(), nowMs_);
+}
+
+bool Instrument::addPreset(const std::string & folder, const std::string & name, bool copyCurrent) {
+	PresetSettings fresh = copyCurrent ? preset() : PresetSettings {};
+	fresh.name = name.empty() ? (copyCurrent ? preset().name + " copy" : std::string("New preset")) : name;
+	std::string id = store_.newPresetId(folder, fresh.name);
+	for (const PresetEntry & e : lib_.entries) {
+		if (e.id == id) id = store_.newPresetId(folder, fresh.name + " " + std::to_string(lib_.entries.size() + 1));
+	}
+	std::string error;
+	if (!store_.savePreset(id, fresh, error)) {
+		note("could not add the preset: " + error, true);
+		return false;
+	}
+	// Insert it where a fresh load would list it (end of its folder).
+	PresetEntry entry = SettingsStore::entryFor(id);
+	int at = static_cast<int>(lib_.entries.size());
+	for (int i = static_cast<int>(lib_.entries.size()) - 1; i >= 0; --i) {
+		if (lib_.entries[i].folder == entry.folder) {
+			at = i + 1;
+			break;
+		}
+	}
+	if (at == static_cast<int>(lib_.entries.size()) && entry.folder.empty()) {
+		at = 0;
+		while (at < static_cast<int>(lib_.entries.size()) && lib_.entries[at].folder.empty()) ++at;
+	}
+	lib_.entries.insert(lib_.entries.begin() + at, entry);
+	lib_.presets.insert(lib_.presets.begin() + at, fresh);
+	if (at <= presetIndex_) ++presetIndex_;
+	if (pendingPreset_ >= at) ++pendingPreset_;
+	note("added preset '" + fresh.name + "' as presets/" + id);
+	selectPreset(at);
+	return true;
 }
 
 void Instrument::rememberPreset() {
 	// state.json only: never the settings, so unsaved edits stay unsaved.
 	SettingsStore store = store_;
-	std::string profile = loaded_.profile.name;
-	ProfileState state;
-	state.lastPreset = presetIndex_;
-	jobs_.post("state", [store, profile, state] {
+	DeviceState state;
+	state.lastPreset = presetEntry().id;
+	jobs_.post("state", [store, state] {
 		std::string error;
-		return store.saveState(profile, state, error) ? std::string() : "could not remember the preset: " + error;
+		return store.saveState(state, error) ? std::string() : "could not remember the preset: " + error;
 	}, "state");
 }
 
 void Instrument::saveInBackground() {
 	SettingsStore store = store_;
-	ProfileSettings profile = loaded_.profile;
-	std::vector<PresetSettings> presets = loaded_.presets;
-	jobs_.post("settings", [store, profile, presets] {
+	DeviceSettings device = lib_.device;
+	std::vector<PresetEntry> entries = lib_.entries;
+	std::vector<PresetSettings> presets = lib_.presets;
+	jobs_.post("settings", [store, device, entries, presets] {
 		std::string error;
-		return store.saveAll(profile, presets, error) ? std::string() : "save failed: " + error;
+		return store.saveAll(device, entries, presets, error) ? std::string() : "save failed: " + error;
 	}, "settings");
 }
 
@@ -245,7 +302,7 @@ void Instrument::collectJobResults() {
 			note(r.error, true);
 			panelUi_.toast(r.error);
 		} else if (r.name == "settings") {
-			note("saved profile '" + loaded_.profile.name + "' (from the screen)");
+			note("saved the device settings and every preset (from the screen)");
 			panelUi_.toast("Saved");
 		}
 	}
@@ -255,29 +312,43 @@ void Instrument::startPendingPreset() {
 	if (pendingPreset_ < 0 || audio_.isFading()) return;
 	int index = pendingPreset_;
 	pendingPreset_ = -1;
-	selectPreset(index);
+	selectPreset(index, pendingNarration_);
 }
 
 void Instrument::nextPreset(bool respectMinInterval) {
-	uint64_t minInterval = static_cast<uint64_t>(loaded_.profile.presetSwitchMinIntervalMs);
+	uint64_t minInterval = static_cast<uint64_t>(lib_.device.presetSwitchMinIntervalMs);
 	if (respectMinInterval && nowMs_ - lastPresetSwitchMs_ < minInterval && lastPresetSwitchMs_ != 0) {
 		note("preset change ignored (too soon after the last one)");
 		return;
 	}
 	// Step on from a queued preset, so two quick requests move two presets.
-	selectPreset((pendingPreset_ >= 0 ? pendingPreset_ : presetIndex_) + 1);
+	// The next one in the same folder, back to its first after the last.
+	int from = pendingPreset_ >= 0 ? pendingPreset_ : presetIndex_;
+	const std::string & folder = lib_.entries[from].folder;
+	int count = static_cast<int>(lib_.entries.size());
+	for (int step = 1; step <= count; ++step) {
+		int i = (from + step) % count;
+		if (lib_.entries[i].folder == folder) {
+			selectPreset(i);
+			return;
+		}
+	}
 }
 
 void Instrument::skipNarration() {
-	// Sticks: once skipped, this profile starts straight in Granular mode
-	// from now on (including after a restart), the way some performers'
-	// devices always went straight to the grains and never played narration.
-	// Saved immediately (not on the next explicit save) since the hardware
-	// button that triggers this has no other way to persist anything.
-	if (!loaded_.profile.narration.skip) {
-		loaded_.profile.narration.skip = true;
+	// Sticks: once skipped, this preset starts straight with the slots from
+	// now on (including after a restart), the way some performers' devices
+	// always went straight to the grains and never played narration. Saved
+	// immediately (not on the next explicit save) since the hardware button
+	// that triggers this has no other way to persist anything. Only the
+	// skip is written: other unsaved edits of the preset stay unsaved.
+	if (!preset().narration.skip) {
+		preset().narration.skip = true;
+		Warnings ignored;
+		PresetSettings onDisk = store_.loadPreset(presetEntry().id, ignored);
+		onDisk.narration.skip = true;
 		std::string error;
-		if (!store_.saveProfile(loaded_.profile, error)) {
+		if (!store_.savePreset(presetEntry().id, onDisk, error)) {
 			note("could not save narration skip: " + error, true);
 		}
 	}
@@ -317,69 +388,90 @@ void Instrument::toggleSpeaker() {
 
 void Instrument::requestShutdown(const std::string & why) {
 	quitRequested_ = true;
-	shutdownSystem_ = loaded_.profile.hardware.shutdownOnQuit && hardwareExpected();
+	shutdownSystem_ = lib_.device.hardware.shutdownOnQuit && hardwareExpected();
 	panel_.setLeds(LedPattern::error());
 	ofLogWarning(kLog) << why << (shutdownSystem_ ? ": powering off" : ": quitting");
 }
 
 bool Instrument::reloadFromDisk() {
-	bool ok = switchProfile(loaded_.profile.name);
-	if (ok) note("settings reloaded from disk");
-	return ok;
+	std::string current = presetEntry().id;
+	DeviceSettings before = lib_.device;
+	LoadedLibrary fresh = store_.loadLibrary();
+	for (const std::string & warning : fresh.warnings) note(warning, true);
+	lib_ = std::move(fresh);
+	presetIndex_ = std::max(0, findPreset(current));
+	pendingPreset_ = -1;
+	startI2c(); // its settings may have changed (same I2cPanel object: the sensor source keeps it)
+	processor_.configure(lib_.device.sensors, lib_.device.motion);
+	gesture_.configure(lib_.device.gestures);
+	bool narrationRunning = modes_.mode() != Mode::Granular;
+	loadCurrentPreset();
+	// The narration file is read again when it is next needed (it may have
+	// changed); one that is running restarts, playing slots keep playing.
+	narrationFile_ = "\n";
+	if (narrationRunning) startPresetNarration(true);
+	// The sound device is reopened only when its own settings changed.
+	const AudioSettings & a = before.audio;
+	const AudioSettings & b = lib_.device.audio;
+	if (a.sampleRate != b.sampleRate || a.bufferSize != b.bufferSize || a.numBuffers != b.numBuffers || a.api != b.api
+		|| a.deviceName != b.deviceName || a.deviceId != b.deviceId || a.pi.enabled != b.pi.enabled
+		|| a.pi.api != b.pi.api || a.pi.deviceName != b.pi.deviceName || a.pi.deviceId != b.pi.deviceId) {
+		restartAudio();
+	}
+	note("settings reloaded from disk");
+	return true;
 }
 
-bool Instrument::switchProfile(const std::string & name) {
-	LoadedProfile fresh = store_.loadProfile(name);
-	for (const std::string & warning : fresh.warnings) note(warning, true);
-	if (fresh.presets.empty()) fresh.presets.emplace_back();
-	bool otherProfile = fresh.profile.name != loaded_.profile.name;
-	loaded_ = std::move(fresh);
-	if (otherProfile) presetIndex_ = store_.loadState(loaded_.profile.name).lastPreset;
-	presetIndex_ = std::clamp(presetIndex_, 0, static_cast<int>(loaded_.presets.size()) - 1);
-	startI2c(); // its settings may have changed (same I2cPanel object: the sensor source keeps it)
-	processor_.configure(loaded_.profile.sensors, loaded_.profile.motion);
-	gesture_.configure(loaded_.profile.gestures);
-	for (const std::string & problem : audio_.loadNarration(loaded_.profile.narration, audioResolver())) {
-		note(problem, true);
+bool Instrument::applyDeviceTemplate(const std::string & name) {
+	DeviceSettings device;
+	Warnings warnings;
+	if (!store_.loadDeviceTemplate(name, device, warnings)) {
+		for (const std::string & w : warnings) note(w, true);
+		return false;
 	}
-	loadCurrentPreset();
+	for (const std::string & w : warnings) note(w, true);
+	lib_.device = device;
+	applyLogLevel(options_.logLevel.empty() ? lib_.device.logLevel : options_.logLevel);
+	button_.setClickTimeout(static_cast<uint64_t>(lib_.device.hardware.clickTimeoutMs));
+	startI2c();
+	processor_.configure(lib_.device.sensors, lib_.device.motion);
+	processor_.beginCalibration();
+	gesture_.configure(lib_.device.gestures);
 	restartAudio();
-	note("switched to profile '" + loaded_.profile.name + "'");
+	note("device settings from devices/" + name + ".json (not saved: Save all keeps them)");
 	return true;
 }
 
 bool Instrument::saveToDisk(std::string & error) {
-	bool ok = store_.saveAll(loaded_.profile, loaded_.presets, error);
-	note(ok ? "saved profile '" + loaded_.profile.name + "'" : "save failed: " + error, !ok);
+	bool ok = store_.saveAll(lib_.device, lib_.entries, lib_.presets, error);
+	note(ok ? "saved the device settings and every preset" : "save failed: " + error, !ok);
 	return ok;
 }
 
 bool Instrument::savePresetToDisk(std::string & error) {
-	bool ok = store_.savePreset(loaded_.profile, presetIndex_, preset(), error);
-	note(ok ? "saved preset " + std::to_string(presetIndex_ + 1) : "save failed: " + error, !ok);
+	bool ok = store_.savePreset(presetEntry().id, preset(), error);
+	note(ok ? "saved preset '" + preset().name + "' (presets/" + presetEntry().id + ")" : "save failed: " + error, !ok);
 	return ok;
 }
 
 void Instrument::settingsChanged() {
-	processor_.configure(loaded_.profile.sensors, loaded_.profile.motion);
-	gesture_.configure(loaded_.profile.gestures);
-	audio_.syncStructure(preset(), loaded_.profile.narration);
+	processor_.configure(lib_.device.sensors, lib_.device.motion);
+	gesture_.configure(lib_.device.gestures);
+	audio_.syncStructure(preset(), preset().narration);
 }
 
 void Instrument::reloadSlotSample(int slot) {
 	if (slot < 0 || slot >= kMaxSlots) return;
 	const std::string & file = preset().slots[slot].file;
-	std::string error = audio_.loadSlotSample(slot, store_.audioPath(loaded_.profile.name, file), file);
+	std::string error = audio_.loadSlotSample(slot, store_.audioPath(file), file);
 	if (!error.empty()) note("slot " + std::to_string(slot + 1) + ": " + error, true);
 	// Connects the slot if it was waiting for a sample (and is enabled).
-	audio_.syncStructure(preset(), loaded_.profile.narration);
+	audio_.syncStructure(preset(), preset().narration);
 }
 
 void Instrument::reloadNarration() {
-	for (const std::string & problem : audio_.loadNarration(loaded_.profile.narration, audioResolver())) {
-		note(problem, true);
-	}
-	modes_.start(loaded_.profile.narration, audio_.narration().isLoaded(), nowMs_);
+	narrationFile_ = "\n"; // force a reload
+	startPresetNarration(true);
 }
 
 bool Instrument::restartAudio() {
@@ -388,7 +480,7 @@ bool Instrument::restartAudio() {
 		return false; // --no-audio: never open a device, also not on reload
 	}
 	std::string report;
-	audioOpen_ = audio_.startDevice(resolveAudioSettings(loaded_.profile.audio), report);
+	audioOpen_ = audio_.startDevice(resolveAudioSettings(lib_.device.audio), report);
 	audioCheckMs_ = 0; // restart the "is it really running" check
 	audioStalled_ = false;
 	note(report, !audioOpen_);
@@ -396,7 +488,7 @@ bool Instrument::restartAudio() {
 }
 
 std::vector<int> Instrument::supportedSampleRates() const {
-	return AudioEngine::supportedSampleRates(resolveAudioSettings(loaded_.profile.audio));
+	return AudioEngine::supportedSampleRates(resolveAudioSettings(lib_.device.audio));
 }
 
 void Instrument::checkAudioHealth(uint64_t nowMs) {
@@ -459,7 +551,33 @@ void Instrument::stopRecording() {
 
 // ====================================================================== update
 
+void Instrument::measureLoop(uint64_t startUs, uint64_t endUs) {
+	if (loopLastStartUs_ != 0) {
+		loopMaxGapMs_ = std::max(loopMaxGapMs_, static_cast<float>(startUs - loopLastStartUs_) / 1000.0f);
+	} else {
+		loopWindowStartUs_ = startUs;
+	}
+	loopLastStartUs_ = startUs;
+	loopMaxWorkMs_ = std::max(loopMaxWorkMs_, static_cast<float>(endUs - startUs) / 1000.0f);
+	++loopFrames_;
+	uint64_t window = endUs - loopWindowStartUs_;
+	if (window >= 1000000) {
+		loopStats_.rateHz = static_cast<float>(loopFrames_) * 1e6f / static_cast<float>(window);
+		loopStats_.maxGapMs = loopMaxGapMs_;
+		loopStats_.maxWorkMs = loopMaxWorkMs_;
+		loopWindowStartUs_ = endUs;
+		loopFrames_ = 0;
+		loopMaxGapMs_ = loopMaxWorkMs_ = 0.0f;
+	}
+}
+
 void Instrument::update(uint64_t nowMs) {
+	const uint64_t startUs = ofGetElapsedTimeMicros();
+	updateFrame(nowMs);
+	measureLoop(startUs, ofGetElapsedTimeMicros());
+}
+
+void Instrument::updateFrame(uint64_t nowMs) {
 	nowMs_ = nowMs;
 	float dt = static_cast<float>(nowMs - lastUpdateMs_) / 1000.0f;
 	lastUpdateMs_ = nowMs;
@@ -533,7 +651,7 @@ void Instrument::handleButton(uint64_t nowMs) {
 		recalibrate();
 		break;
 	case ButtonEvent::VeryLongPress:
-		if (loaded_.profile.hardware.longPressQuits) {
+		if (lib_.device.hardware.longPressQuits) {
 			// Power off only on the Pi itself, never a desktop machine. Fast
 			// red blink at once, so the performer knows to let go.
 			requestShutdown("button held 6 s");
@@ -548,7 +666,7 @@ void Instrument::handleButton(uint64_t nowMs) {
 }
 
 void Instrument::handleGesture(uint64_t nowMs) {
-	if (!loaded_.profile.gestures.hitToChangePreset || modes_.mode() != Mode::Granular) return;
+	if (!lib_.device.gestures.hitToChangePreset || modes_.mode() != Mode::Granular) return;
 	if (gesture_.update(inputs_, nowMs)) {
 		note("hit gesture: next preset");
 		nextPreset(true);
@@ -564,7 +682,14 @@ void Instrument::handleRemote() {
 		if (a == "/gm/preset/next") {
 			nextPreset(false);
 		} else if (a == "/gm/preset") {
-			selectPreset(static_cast<int>(number(0, 1.0f)) - 1);
+			// A number (1-based position in the whole list) or a name / file.
+			if (!c.texts.empty()) {
+				int index = findPreset(text(0));
+				if (index >= 0) selectPreset(index, true);
+				else note("no preset '" + text(0) + "'", true);
+			} else {
+				selectPreset(static_cast<int>(number(0, 1.0f)) - 1, true);
+			}
 		} else if (a == "/gm/narration/skip") {
 			skipNarration();
 		} else if (a == "/gm/sensors/source") {
@@ -588,8 +713,8 @@ void Instrument::handleRemote() {
 		} else if (a == "/gm/calibrate/gyro") {
 			zeroGyro();
 		} else if (a == "/gm/volume") {
-			loaded_.profile.audio.masterGain = PanelMenu::dbToGain(number(0, 0.0f));
-			note("device volume " + PanelMenu::formatDb(loaded_.profile.audio.masterGain) + " (not saved)");
+			lib_.device.audio.masterGain = PanelMenu::dbToGain(number(0, 0.0f));
+			note("device volume " + PanelMenu::formatDb(lib_.device.audio.masterGain) + " (not saved)");
 		} else if (a.rfind("/gm/panel/", 0) == 0) {
 			handlePanelCommand(c);
 		} else if (a == "/gm/calibrate") {
@@ -641,7 +766,7 @@ void Instrument::handlePanelCommand(const RemoteCommand & c) {
 
 void Instrument::sendToAudio(float dtSeconds) {
 	std::array<SlotOverrides, kMaxSlots> overrides = audition_;
-	if (loaded_.profile.playMode == PlayMode::Accumulated) {
+	if (preset().playMode == PlayMode::Accumulated) {
 		// Accumulated mode plays slot 1 only; the playhead replaces its position.
 		bool pressed = inputs_.get(ModSource::Total) > 0.0f;
 		if (!overrides[0].overridePosition) {
@@ -666,12 +791,15 @@ void Instrument::sendToAudio(float dtSeconds) {
 			}
 		}
 	}
-	audio_.update(preset(), loaded_.profile.narration, inputs_, overrides, loaded_.profile.audio.masterGain, dtSeconds);
+	audio_.update(preset(), preset().narration, inputs_, overrides, lib_.device.audio.masterGain, dtSeconds);
 }
 
 void Instrument::updateLeds() {
 	if (modes_.mode() == Mode::Granular) {
-		panel_.setLeds(LedPattern::forPreset(presetIndex_));
+		// The colour follows the place in the folder: its first preset is blue.
+		int place = 0;
+		for (int i = 0; i < presetIndex_; ++i) place += lib_.entries[i].folder == presetEntry().folder ? 1 : 0;
+		panel_.setLeds(LedPattern::forPreset(place));
 	} else {
 		panel_.setLeds(LedPattern::narration());
 	}
@@ -686,6 +814,9 @@ Telemetry Instrument::telemetry() const {
 	t.skippedBuffers = audio_.skippedCallbacks();
 	t.outputLevel = std::max(audio_.masterMeter(0), audio_.masterMeter(1));
 	t.fading = audio_.isFading();
+	t.loopRateHz = loopStats_.rateHz;
+	t.loopMaxGapMs = loopStats_.maxGapMs;
+	t.loopMaxWorkMs = loopStats_.maxWorkMs;
 	return t;
 }
 
@@ -708,7 +839,7 @@ void Instrument::shutdown() {
 	if (i2c_) i2c_->stop(); // screen off
 	jobs_.waitIdle();       // finish writing the remembered preset / a save
 	audio_.stop();
-	panel_.pulseRelayBlocking(loaded_.profile.hardware.relayPulseMs); // turn the speaker off
+	panel_.pulseRelayBlocking(lib_.device.hardware.relayPulseMs); // turn the speaker off
 	panel_.allOff();
 }
 

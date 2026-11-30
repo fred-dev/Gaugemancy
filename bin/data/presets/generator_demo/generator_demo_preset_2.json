@@ -1,0 +1,1107 @@
+{
+  "version": 1,
+  "name": "FM Bells",
+  "playMode": "multi",
+  "playheadSpeed": 0.012000000104308128,
+  "slots": [
+    {
+      "enabled": true,
+      "file": "",
+      "window": "hann",
+      "gate": "sensor1",
+      "voices": 8,
+      "grain": {
+        "length": {
+          "value": 500.0,
+          "min": 500.0,
+          "max": 500.0,
+          "source": "none"
+        },
+        "density": {
+          "value": 0.8999999761581421,
+          "min": 0.8999999761581421,
+          "max": 0.8999999761581421,
+          "source": "none"
+        },
+        "distanceJitter": {
+          "value": 20.0,
+          "min": 20.0,
+          "max": 20.0,
+          "source": "none"
+        },
+        "pitchJitter": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "pitch": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "spread": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "volume": {
+          "value": 0.5,
+          "min": 0.5,
+          "max": 0.5,
+          "source": "none"
+        },
+        "position": {
+          "value": 0.5,
+          "min": 0.5,
+          "max": 0.5,
+          "source": "none"
+        },
+        "direction": {
+          "value": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "source": "none"
+        }
+      },
+      "effects": [
+        {
+          "type": "delay",
+          "enabled": true,
+          "params": {
+            "mix": {
+              "value": 0.30000001192092896,
+              "min": 0.30000001192092896,
+              "max": 0.30000001192092896,
+              "source": "none"
+            },
+            "time": {
+              "value": 280.0,
+              "min": 280.0,
+              "max": 280.0,
+              "source": "none"
+            },
+            "feedback": {
+              "value": 0.4000000059604645,
+              "min": 0.4000000059604645,
+              "max": 0.4000000059604645,
+              "source": "none"
+            },
+            "damping": {
+              "value": 0.6000000238418579,
+              "min": 0.6000000238418579,
+              "max": 0.6000000238418579,
+              "source": "none"
+            }
+          }
+        },
+        {
+          "type": "reverb",
+          "enabled": true,
+          "params": {
+            "mix": {
+              "value": 0.30000001192092896,
+              "min": 0.30000001192092896,
+              "max": 0.30000001192092896,
+              "source": "none"
+            },
+            "time": {
+              "value": 3.0,
+              "min": 3.0,
+              "max": 3.0,
+              "source": "none"
+            },
+            "density": {
+              "value": 0.4000000059604645,
+              "min": 0.4000000059604645,
+              "max": 0.4000000059604645,
+              "source": "none"
+            },
+            "damping": {
+              "value": 0.5,
+              "min": 0.5,
+              "max": 0.5,
+              "source": "none"
+            },
+            "hiCut": {
+              "value": 9000.0,
+              "min": 9000.0,
+              "max": 9000.0,
+              "source": "none"
+            },
+            "modFreq": {
+              "value": 0.20000000298023224,
+              "min": 0.20000000298023224,
+              "max": 0.20000000298023224,
+              "source": "none"
+            },
+            "modAmount": {
+              "value": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "source": "none"
+            }
+          }
+        }
+      ],
+      "sourceType": "fm_operator",
+      "synth": {
+        "volume": {
+          "value": 0.6000000238418579,
+          "min": 0.0,
+          "max": 0.6000000238418579,
+          "source": "sensor1"
+        },
+        "pitch": {
+          "value": 50.0,
+          "min": 50.0,
+          "max": 50.0,
+          "source": "none"
+        },
+        "ratio": {
+          "value": 3.0,
+          "min": 3.0,
+          "max": 3.0,
+          "source": "none"
+        },
+        "fmAmount": {
+          "value": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "feedback": {
+          "value": 0.05000000074505806,
+          "min": 0.05000000074505806,
+          "max": 0.5,
+          "source": "sensor1"
+        }
+      }
+    },
+    {
+      "enabled": true,
+      "file": "",
+      "window": "hann",
+      "gate": "sensor2",
+      "voices": 8,
+      "grain": {
+        "length": {
+          "value": 500.0,
+          "min": 500.0,
+          "max": 500.0,
+          "source": "none"
+        },
+        "density": {
+          "value": 0.8999999761581421,
+          "min": 0.8999999761581421,
+          "max": 0.8999999761581421,
+          "source": "none"
+        },
+        "distanceJitter": {
+          "value": 20.0,
+          "min": 20.0,
+          "max": 20.0,
+          "source": "none"
+        },
+        "pitchJitter": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "pitch": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "spread": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "volume": {
+          "value": 0.5,
+          "min": 0.5,
+          "max": 0.5,
+          "source": "none"
+        },
+        "position": {
+          "value": 0.5,
+          "min": 0.5,
+          "max": 0.5,
+          "source": "none"
+        },
+        "direction": {
+          "value": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "source": "none"
+        }
+      },
+      "effects": [
+        {
+          "type": "chorus",
+          "enabled": true,
+          "params": {
+            "speed": {
+              "value": 2.0,
+              "min": 2.0,
+              "max": 2.0,
+              "source": "none"
+            },
+            "depth": {
+              "value": 0.0,
+              "min": 0.0,
+              "max": 10.0,
+              "source": "sensor2"
+            },
+            "delay": {
+              "value": 5.0,
+              "min": 5.0,
+              "max": 5.0,
+              "source": "none"
+            }
+          }
+        },
+        {
+          "type": "reverb",
+          "enabled": true,
+          "params": {
+            "mix": {
+              "value": 0.25,
+              "min": 0.25,
+              "max": 0.25,
+              "source": "none"
+            },
+            "time": {
+              "value": 2.5,
+              "min": 2.5,
+              "max": 2.5,
+              "source": "none"
+            },
+            "density": {
+              "value": 0.30000001192092896,
+              "min": 0.30000001192092896,
+              "max": 0.30000001192092896,
+              "source": "none"
+            },
+            "damping": {
+              "value": 0.6000000238418579,
+              "min": 0.6000000238418579,
+              "max": 0.6000000238418579,
+              "source": "none"
+            },
+            "hiCut": {
+              "value": 10000.0,
+              "min": 10000.0,
+              "max": 10000.0,
+              "source": "none"
+            },
+            "modFreq": {
+              "value": 0.20000000298023224,
+              "min": 0.20000000298023224,
+              "max": 0.20000000298023224,
+              "source": "none"
+            },
+            "modAmount": {
+              "value": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "source": "none"
+            }
+          }
+        }
+      ],
+      "sourceType": "fm_operator",
+      "synth": {
+        "volume": {
+          "value": 0.5,
+          "min": 0.0,
+          "max": 0.5,
+          "source": "sensor2"
+        },
+        "pitch": {
+          "value": 54.0,
+          "min": 54.0,
+          "max": 54.0,
+          "source": "none"
+        },
+        "ratio": {
+          "value": 5.0,
+          "min": 5.0,
+          "max": 5.0,
+          "source": "none"
+        },
+        "fmAmount": {
+          "value": 0.30000001192092896,
+          "min": 0.30000001192092896,
+          "max": 2.0,
+          "source": "sensor2"
+        },
+        "feedback": {
+          "value": 0.07999999821186066,
+          "min": 0.07999999821186066,
+          "max": 0.07999999821186066,
+          "source": "none"
+        }
+      }
+    },
+    {
+      "enabled": true,
+      "file": "",
+      "window": "hann",
+      "gate": "sensor3",
+      "voices": 8,
+      "grain": {
+        "length": {
+          "value": 500.0,
+          "min": 500.0,
+          "max": 500.0,
+          "source": "none"
+        },
+        "density": {
+          "value": 0.8999999761581421,
+          "min": 0.8999999761581421,
+          "max": 0.8999999761581421,
+          "source": "none"
+        },
+        "distanceJitter": {
+          "value": 20.0,
+          "min": 20.0,
+          "max": 20.0,
+          "source": "none"
+        },
+        "pitchJitter": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "pitch": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "spread": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "volume": {
+          "value": 0.5,
+          "min": 0.5,
+          "max": 0.5,
+          "source": "none"
+        },
+        "position": {
+          "value": 0.5,
+          "min": 0.5,
+          "max": 0.5,
+          "source": "none"
+        },
+        "direction": {
+          "value": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "source": "none"
+        }
+      },
+      "effects": [
+        {
+          "type": "filter",
+          "enabled": true,
+          "params": {
+            "cutoff": {
+              "value": 12000.0,
+              "min": 12000.0,
+              "max": 12000.0,
+              "source": "none"
+            },
+            "resonance": {
+              "value": 0.05000000074505806,
+              "min": 0.05000000074505806,
+              "max": 0.6000000238418579,
+              "source": "sensor3"
+            }
+          }
+        },
+        {
+          "type": "reverb",
+          "enabled": true,
+          "params": {
+            "mix": {
+              "value": 0.30000001192092896,
+              "min": 0.30000001192092896,
+              "max": 0.30000001192092896,
+              "source": "none"
+            },
+            "time": {
+              "value": 3.5,
+              "min": 3.5,
+              "max": 3.5,
+              "source": "none"
+            },
+            "density": {
+              "value": 0.44999998807907104,
+              "min": 0.44999998807907104,
+              "max": 0.44999998807907104,
+              "source": "none"
+            },
+            "damping": {
+              "value": 0.44999998807907104,
+              "min": 0.44999998807907104,
+              "max": 0.44999998807907104,
+              "source": "none"
+            },
+            "hiCut": {
+              "value": 8500.0,
+              "min": 8500.0,
+              "max": 8500.0,
+              "source": "none"
+            },
+            "modFreq": {
+              "value": 0.20000000298023224,
+              "min": 0.20000000298023224,
+              "max": 0.20000000298023224,
+              "source": "none"
+            },
+            "modAmount": {
+              "value": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "source": "none"
+            }
+          }
+        }
+      ],
+      "sourceType": "fm_operator",
+      "synth": {
+        "volume": {
+          "value": 0.550000011920929,
+          "min": 0.0,
+          "max": 0.550000011920929,
+          "source": "sensor3"
+        },
+        "pitch": {
+          "value": 57.0,
+          "min": 57.0,
+          "max": 59.0,
+          "source": "sensor3"
+        },
+        "ratio": {
+          "value": 2.0,
+          "min": 2.0,
+          "max": 2.0,
+          "source": "none"
+        },
+        "fmAmount": {
+          "value": 0.800000011920929,
+          "min": 0.800000011920929,
+          "max": 0.800000011920929,
+          "source": "none"
+        },
+        "feedback": {
+          "value": 0.10000000149011612,
+          "min": 0.10000000149011612,
+          "max": 0.10000000149011612,
+          "source": "none"
+        }
+      }
+    },
+    {
+      "enabled": true,
+      "file": "",
+      "window": "hann",
+      "gate": "sensor4",
+      "voices": 8,
+      "grain": {
+        "length": {
+          "value": 500.0,
+          "min": 500.0,
+          "max": 500.0,
+          "source": "none"
+        },
+        "density": {
+          "value": 0.8999999761581421,
+          "min": 0.8999999761581421,
+          "max": 0.8999999761581421,
+          "source": "none"
+        },
+        "distanceJitter": {
+          "value": 20.0,
+          "min": 20.0,
+          "max": 20.0,
+          "source": "none"
+        },
+        "pitchJitter": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "pitch": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "spread": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "volume": {
+          "value": 0.5,
+          "min": 0.5,
+          "max": 0.5,
+          "source": "none"
+        },
+        "position": {
+          "value": 0.5,
+          "min": 0.5,
+          "max": 0.5,
+          "source": "none"
+        },
+        "direction": {
+          "value": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "source": "none"
+        }
+      },
+      "effects": [
+        {
+          "type": "delay",
+          "enabled": true,
+          "params": {
+            "mix": {
+              "value": 0.10000000149011612,
+              "min": 0.10000000149011612,
+              "max": 0.44999998807907104,
+              "source": "sensor4"
+            },
+            "time": {
+              "value": 187.0,
+              "min": 187.0,
+              "max": 187.0,
+              "source": "none"
+            },
+            "feedback": {
+              "value": 0.30000001192092896,
+              "min": 0.30000001192092896,
+              "max": 0.30000001192092896,
+              "source": "none"
+            },
+            "damping": {
+              "value": 0.6000000238418579,
+              "min": 0.6000000238418579,
+              "max": 0.6000000238418579,
+              "source": "none"
+            }
+          }
+        },
+        {
+          "type": "reverb",
+          "enabled": true,
+          "params": {
+            "mix": {
+              "value": 0.25,
+              "min": 0.25,
+              "max": 0.25,
+              "source": "none"
+            },
+            "time": {
+              "value": 2.0,
+              "min": 2.0,
+              "max": 2.0,
+              "source": "none"
+            },
+            "density": {
+              "value": 0.30000001192092896,
+              "min": 0.30000001192092896,
+              "max": 0.30000001192092896,
+              "source": "none"
+            },
+            "damping": {
+              "value": 0.5,
+              "min": 0.5,
+              "max": 0.5,
+              "source": "none"
+            },
+            "hiCut": {
+              "value": 9500.0,
+              "min": 9500.0,
+              "max": 9500.0,
+              "source": "none"
+            },
+            "modFreq": {
+              "value": 0.20000000298023224,
+              "min": 0.20000000298023224,
+              "max": 0.20000000298023224,
+              "source": "none"
+            },
+            "modAmount": {
+              "value": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "source": "none"
+            }
+          }
+        }
+      ],
+      "sourceType": "va_osc",
+      "synth": {
+        "waveform": {
+          "value": 3.0,
+          "min": 3.0,
+          "max": 3.0,
+          "source": "none"
+        },
+        "volume": {
+          "value": 0.44999998807907104,
+          "min": 0.0,
+          "max": 0.44999998807907104,
+          "source": "sensor4"
+        },
+        "pitch": {
+          "value": 62.0,
+          "min": 62.0,
+          "max": 64.0,
+          "source": "sensor4"
+        },
+        "pulseWidth": {
+          "value": 0.5,
+          "min": 0.5,
+          "max": 0.5,
+          "source": "none"
+        }
+      }
+    },
+    {
+      "enabled": true,
+      "file": "",
+      "window": "hann",
+      "gate": "sensor5",
+      "voices": 8,
+      "grain": {
+        "length": {
+          "value": 500.0,
+          "min": 500.0,
+          "max": 500.0,
+          "source": "none"
+        },
+        "density": {
+          "value": 0.8999999761581421,
+          "min": 0.8999999761581421,
+          "max": 0.8999999761581421,
+          "source": "none"
+        },
+        "distanceJitter": {
+          "value": 20.0,
+          "min": 20.0,
+          "max": 20.0,
+          "source": "none"
+        },
+        "pitchJitter": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "pitch": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "spread": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "volume": {
+          "value": 0.5,
+          "min": 0.5,
+          "max": 0.5,
+          "source": "none"
+        },
+        "position": {
+          "value": 0.5,
+          "min": 0.5,
+          "max": 0.5,
+          "source": "none"
+        },
+        "direction": {
+          "value": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "source": "none"
+        }
+      },
+      "effects": [
+        {
+          "type": "decimator",
+          "enabled": true,
+          "params": {
+            "rate": {
+              "value": 44100.0,
+              "min": 44100.0,
+              "max": 6000.0,
+              "source": "sensor5"
+            }
+          }
+        },
+        {
+          "type": "reverb",
+          "enabled": true,
+          "params": {
+            "mix": {
+              "value": 0.20000000298023224,
+              "min": 0.20000000298023224,
+              "max": 0.20000000298023224,
+              "source": "none"
+            },
+            "time": {
+              "value": 1.5,
+              "min": 1.5,
+              "max": 1.5,
+              "source": "none"
+            },
+            "density": {
+              "value": 0.25,
+              "min": 0.25,
+              "max": 0.25,
+              "source": "none"
+            },
+            "damping": {
+              "value": 0.6000000238418579,
+              "min": 0.6000000238418579,
+              "max": 0.6000000238418579,
+              "source": "none"
+            },
+            "hiCut": {
+              "value": 10000.0,
+              "min": 10000.0,
+              "max": 10000.0,
+              "source": "none"
+            },
+            "modFreq": {
+              "value": 0.20000000298023224,
+              "min": 0.20000000298023224,
+              "max": 0.20000000298023224,
+              "source": "none"
+            },
+            "modAmount": {
+              "value": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "source": "none"
+            }
+          }
+        }
+      ],
+      "sourceType": "va_osc",
+      "synth": {
+        "waveform": {
+          "value": 2.0,
+          "min": 2.0,
+          "max": 2.0,
+          "source": "none"
+        },
+        "volume": {
+          "value": 0.3499999940395355,
+          "min": 0.0,
+          "max": 0.3499999940395355,
+          "source": "sensor5"
+        },
+        "pitch": {
+          "value": 69.0,
+          "min": 69.0,
+          "max": 69.0,
+          "source": "none"
+        },
+        "pulseWidth": {
+          "value": 0.5,
+          "min": 0.5,
+          "max": 0.5,
+          "source": "none"
+        }
+      }
+    },
+    {
+      "enabled": true,
+      "file": "",
+      "window": "hann",
+      "gate": "sensor6",
+      "voices": 8,
+      "grain": {
+        "length": {
+          "value": 500.0,
+          "min": 500.0,
+          "max": 500.0,
+          "source": "none"
+        },
+        "density": {
+          "value": 0.8999999761581421,
+          "min": 0.8999999761581421,
+          "max": 0.8999999761581421,
+          "source": "none"
+        },
+        "distanceJitter": {
+          "value": 20.0,
+          "min": 20.0,
+          "max": 20.0,
+          "source": "none"
+        },
+        "pitchJitter": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "pitch": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "spread": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "volume": {
+          "value": 0.5,
+          "min": 0.5,
+          "max": 0.5,
+          "source": "none"
+        },
+        "position": {
+          "value": 0.5,
+          "min": 0.5,
+          "max": 0.5,
+          "source": "none"
+        },
+        "direction": {
+          "value": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "source": "none"
+        }
+      },
+      "effects": [
+        {
+          "type": "bitcrush",
+          "enabled": true,
+          "params": {
+            "bits": {
+              "value": 16.0,
+              "min": 16.0,
+              "max": 3.0,
+              "source": "sensor6"
+            }
+          }
+        },
+        {
+          "type": "reverb",
+          "enabled": true,
+          "params": {
+            "mix": {
+              "value": 0.3499999940395355,
+              "min": 0.3499999940395355,
+              "max": 0.3499999940395355,
+              "source": "none"
+            },
+            "time": {
+              "value": 4.0,
+              "min": 4.0,
+              "max": 4.0,
+              "source": "none"
+            },
+            "density": {
+              "value": 0.5,
+              "min": 0.5,
+              "max": 0.5,
+              "source": "none"
+            },
+            "damping": {
+              "value": 0.4000000059604645,
+              "min": 0.4000000059604645,
+              "max": 0.4000000059604645,
+              "source": "none"
+            },
+            "hiCut": {
+              "value": 7000.0,
+              "min": 7000.0,
+              "max": 7000.0,
+              "source": "none"
+            },
+            "modFreq": {
+              "value": 0.20000000298023224,
+              "min": 0.20000000298023224,
+              "max": 0.20000000298023224,
+              "source": "none"
+            },
+            "modAmount": {
+              "value": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "source": "none"
+            }
+          }
+        }
+      ],
+      "sourceType": "noise",
+      "synth": {
+        "volume": {
+          "value": 0.4000000059604645,
+          "min": 0.0,
+          "max": 0.4000000059604645,
+          "source": "sensor6"
+        },
+        "pitch": {
+          "value": 40.0,
+          "min": 40.0,
+          "max": 40.0,
+          "source": "none"
+        },
+        "decimation": {
+          "value": 151.0,
+          "min": 151.0,
+          "max": 151.0,
+          "source": "none"
+        },
+        "bits": {
+          "value": 16.0,
+          "min": 16.0,
+          "max": 4.0,
+          "source": "sensor6"
+        }
+      }
+    }
+  ],
+  "master": {
+    "gain": 1.0,
+    "effects": []
+  },
+  "narration": {
+    "enabled": false,
+    "skip": false,
+    "file": "generator_demo/narrationcha1_Loud.wav",
+    "volume": 1.0,
+    "startWithSensor": true,
+    "autoStartDelayMs": 5000,
+    "glitchThreshold": 0.03999999910593033,
+    "glitchStrand": 0.01600000075995922,
+    "window": "hann",
+    "grain": {
+      "length": {
+        "value": 1628.5999755859375,
+        "min": 10.0,
+        "max": 3000.0,
+        "source": "none"
+      },
+      "density": {
+        "value": 1.0,
+        "min": 0.10000000149011612,
+        "max": 1.0,
+        "source": "none"
+      },
+      "distanceJitter": {
+        "value": 80.0,
+        "min": 0.0,
+        "max": 1000.0,
+        "source": "none"
+      },
+      "pitchJitter": {
+        "value": 0.0,
+        "min": -200.0,
+        "max": 200.0,
+        "source": "none"
+      },
+      "pitch": {
+        "value": 0.0,
+        "min": -20.0,
+        "max": 20.0,
+        "source": "none"
+      },
+      "spread": {
+        "value": 0.0,
+        "min": 0.0,
+        "max": 1.0,
+        "source": "none"
+      },
+      "volume": {
+        "value": 0.5,
+        "min": 0.0,
+        "max": 1.0,
+        "source": "none"
+      },
+      "position": {
+        "value": 0.5,
+        "min": 0.0,
+        "max": 1.0,
+        "source": "none"
+      },
+      "direction": {
+        "value": 1.0,
+        "min": -1.0,
+        "max": 1.0,
+        "source": "none"
+      }
+    },
+    "effects": [
+      {
+        "type": "compressor",
+        "enabled": true,
+        "params": {
+          "gain": {
+            "value": 1.0,
+            "min": 0.0,
+            "max": 10.0,
+            "source": "none"
+          },
+          "threshold": {
+            "value": 0.0,
+            "min": -50.0,
+            "max": 0.0,
+            "source": "none"
+          },
+          "ratio": {
+            "value": 4.0,
+            "min": 1.0,
+            "max": 40.0,
+            "source": "none"
+          },
+          "attack": {
+            "value": 10.0,
+            "min": 1.0,
+            "max": 60.0,
+            "source": "none"
+          },
+          "release": {
+            "value": 50.0,
+            "min": 10.0,
+            "max": 250.0,
+            "source": "none"
+          },
+          "knee": {
+            "value": 0.0,
+            "min": 0.0,
+            "max": 10.0,
+            "source": "none"
+          }
+        }
+      }
+    ]
+  }
+}

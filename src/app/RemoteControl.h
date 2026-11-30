@@ -22,9 +22,11 @@
 // Telemetry (to osc.remoteHost:remotePort when osc.telemetry is on, and to
 // whoever sent /gm/status):
 //   /gm/sensors f f f f f f f      six sensor levels + total pressure
-//   /gm/state s i s h f i          mode, preset (1-based), sensor source,
+//   /gm/state s i s h f i f f f    mode, preset (1-based), sensor source,
 //                                  skipped audio buffers, output level 0..1,
-//                                  1 while a preset crossfade runs
+//                                  1 while a preset crossfade runs, then the
+//                                  control loop: rate Hz, longest gap ms,
+//                                  longest frame ms (over the last second)
 // -----------------------------------------------------------------------------
 
 #include "../core/Settings.h"
@@ -53,6 +55,9 @@ struct Telemetry {
 	uint64_t skippedBuffers = 0;
 	float outputLevel = 0.0f;  ///< louder of the two master output meters, 0..1
 	bool fading = false;       ///< a preset crossfade is running
+	float loopRateHz = 0.0f;   ///< measured control loop rate (last second)
+	float loopMaxGapMs = 0.0f; ///< longest gap between two control frames
+	float loopMaxWorkMs = 0.0f;///< longest single control frame
 };
 
 class RemoteControl {

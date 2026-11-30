@@ -54,6 +54,7 @@ private:
 	// PanelHost
 	int presetCount() const override;
 	std::string presetName(int index) const override;
+	std::string presetFolder(int index) const override;
 	int currentPreset() const override;
 	int queuedPreset() const override;
 	bool presetFading() const override;

@@ -27,7 +27,7 @@ Commands
     record <file.csv> | record stop
     quit                       stop the app
 
-Replies to `status`/`watch` arrive on --listen (default 1235, the profile's
+Replies to `status`/`watch` arrive on --listen (default 1235, device.json's
 osc.remotePort).
 """
 
@@ -115,6 +115,8 @@ def print_message(address, values):
         print("mode %s | preset %s | sensors %s | skipped audio buffers %s" % tuple(values[:4]))
         if len(values) >= 6:
             print("output level %.3f%s" % (values[4], " | crossfading" if values[5] else ""))
+        if len(values) >= 9:
+            print("control loop %.1f Hz | longest gap %.1f ms | longest frame %.2f ms" % tuple(values[6:9]))
     else:
         print(address, values)
 

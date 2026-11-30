@@ -528,7 +528,8 @@ other buttons are shortcuts; the last preset is remembered on Pi and laptop.
   (brightness, dim/sleep, knob direction, flip, lockHome). Off = nothing on
   the bus is opened. `motion.enabled` ("has gyro") still decides whether
   motion drives sound. Old keys `accelerometer`/`accelAddress` are ignored,
-  `i2cBus` moves to `i2c.bus`. `tools/update_profiles_i2c.py` tidies files.
+  `i2cBus` moves to `i2c.bus`. (`tools/update_profiles_i2c.py` was removed
+  with the profiles, see the next-but-one section.)
 - **`src/hardware/I2cPanel`**: the only thing touching the bus, one thread,
   nice +5, 5 ms tick: IMU burst read every 10 ms, knob every 20 ms, at most
   one changed 128-byte screen page per tick (unchanged pages never sent),
@@ -562,6 +563,162 @@ other buttons are shortcuts; the last preset is remembered on Pi and laptop.
   the lines crossed). Fred swapped them; i2cdetect then showed 3c 49 6a.
 - Never set pulls on the Pi's other GPIOs while probing: GPIO19 is the button
   and held low for 6 s powers the Pi off.
+
+## Audio buffer 128 x 4 everywhere, 2026-11-30 (branch `fable_i2c_control`)
+
+Fred's choice: every profile (repo and stick), the code default and the
+generators use `audio.bufferSize` 128 and `numBuffers` 4 (11.6 ms; ALSA on the
+Sound Blaster really runs 128-frame periods, 512 frames buffered). Stick
+backups: `/media/Data/Backup/before_buffer128_2026-11-30/`. Fred's profile was
+128 x 8 and is now 128 x 4 too.
+
+Measured on the Pi, `fable`, I2C at 400 kHz, `crossfade_test.sh QUICK=1`:
+
+| | 512 x 3 | 128 x 3 | 128 x 4 |
+|---|---|---|---|
+| live CPU during fades | 31-47% | 59-85% | 58-85% |
+| offline worst block during a fade | 58-65% | 106-116% | (same as x3) |
+| ALSA underruns | 0 | 0 | 0 |
+| skipped (silent) blocks in 21 changes | 0 | 0 | 1 |
+
+The skipped block is `pdsp::Engine` finding the patch lock held (graph
+connected or freed during a preset change; this one in "interrupt a fade").
+At 128 frames a block is 2.9 ms, so the same lock hits a callback more
+often than at 512; more buffers do not help. The 4-5 skipped blocks at
+every start are the same thing. Fix: shorten what runs under
+`lockPatching()` in AudioEngine preset changes.
+
+## Device settings + preset folders (no more profiles), 2026-11-30 (branch `fable_i2c_control`)
+
+Fred's decisions: every audio and hardware setting (device volume, sample
+rate, buffers, sound device, 6 s power off, click / preset-change timing,
+sensors, motion, screen, OSC) is **once per device**, never per preset or
+performer. The "user" model goes; performers stay as **folders** of presets.
+Changing preset never changes the device settings or reopens the sound device.
+
+- **Files**: `<data>/device.json` (`DeviceSettings`, was the device half of
+  `ProfileSettings`), `<data>/state.json` (`DeviceState.lastPreset` = preset
+  id string, e.g. `"Emi/emi_preset_1.json"`; the old numeric form is ignored),
+  `<data>/presets/*.json` (main folder) and `<data>/presets/<Folder>/*.json`
+  (one level), `<data>/audio/` (preset sample paths are relative to it:
+  `"Emi/x.wav"`). `gaugemancy.json` and `profile.json` are gone.
+- **Moved into `PresetSettings`**: `playMode` and `narration` (both were per
+  profile). A preset JSON writes `"narration": {"enabled": false}` when it has
+  none.
+- **`SettingsStore`**: `loadLibrary()` (device + every preset, never empty),
+  `listPresets()` (main folder first, then folders; natural order, case
+  ignored; names starting `.` or `_` ignored), `newPresetId()`, `entryFor()`,
+  `fileNameFor()`, `hasOldLayout()` (warns: run the migration).
+- **`Instrument`**: `device()`, `presetEntries()`, `presetEntry()`;
+  `selectPreset(i, startNarration)`: the screen menu and OSC `/gm/preset`
+  pass true, so a preset with a narration starts with it; a running narration
+  always makes way for the new preset's (or none); button/gesture changes
+  while playing leave the slots playing. `nextPreset()` cycles **within the
+  current folder**. `addPreset(folder, name, copy)` writes the file at once.
+  `skipNarration()` saves only the skip flag into the preset file on disk.
+  `reloadFromDisk()` keeps the current preset by id and reopens the sound
+  device only if its settings changed. LEDs follow the place in the folder.
+  `switchProfile()` is gone.
+- **Options**: `--preset <name|id>` (start preset), `--folder <name|main>`
+  (`--benchmark` only); `--profile` is an error that says what to use.
+- **GUI**: top bar = preset combo grouped by folder, < >, "+ copy"; Settings
+  = "This preset" (name, play mode, narration on/off), "New preset" (folder or
+  new folder, copy), then the device groups. "profile gain" -> "device volume".
+- **Screen (PanelMenu) rebuilt in large type**: the 5x7 font doubled, 10
+  characters x 4 lines (title + 3 rows). Text that does not fit slides
+  sideways on the selected row and the home name (`scrolling_` makes the
+  screen live while it does). Presets list = main-folder presets, then
+  `Folder >` rows (new `Screen::Folder`); a bar at the left marks the playing
+  preset or its folder. Balls and Motion have 3 pages (turn). Status is a
+  scrolling list of short lines. Toasts are two big lines over the bottom
+  half (`PanelMenu::wrap`). `MonoCanvas` gained a clip rectangle and big-font
+  constants. `PanelHost::presetFolder()` is new.
+- **Migration**: `tools/migrate_to_device.py --data <dir> [--device P]
+  [--main P] [--dry-run]`: device.json from one profile (default: active),
+  `fable` -> main folder (file = preset name), others -> `presets/<P>/`
+  `<p>_preset_<n>.json` ("Preset n" renamed "<P> preset n"), samples
+  `<P>/audio` -> `audio/<P>/`, leftovers -> `_old_profiles/` (nothing
+  deleted). `install.sh` and `update_to_fable.sh` run it on an unconverted
+  `/media/Data`. Generators (`make_test_data.py`, `make_fable_profile.py`),
+  `crossfade_stress.py --folder`, `crossfade_test.sh FOLDER=` updated;
+  `update_profiles_i2c.py` removed.
+- **Repo data converted** (`--device fable`): 37 presets (10 main, 8
+  folders); the main folder uses the shared `audio/*.wav` directly (the
+  `fable/audio` copies were identical and were removed). Pre-existing gap:
+  Clement preset 1 slot 2 names `CLDevice1Preset2.wav`, which was never in
+  the repo (self test FAIL, not new).
+- **Pi stick converted** 2026-11-30 (backup of every JSON/XML in
+  `/media/Data/Backup/before_device_2026-11-30/settings.tar`). Its Emi folder
+  had only XML (never converted): the repo's two Emi presets were copied in
+  and the stick's Emi samples moved to `audio/Emi/`.
+- **Five instruments, five performers** (Fred, 2026-11-30): each unit was
+  built around its performer; the old presets must stay intact to remount the
+  show, while the units are also used for new work. So: every profile's device
+  half is kept as `devices/<Profile>.json` (`SettingsStore::listDeviceTemplates`,
+  `Instrument::applyDeviceTemplate`, GUI Settings > Device template);
+  `migrate_to_device.py` writes them and then checks every converted preset
+  against its original (`--check` re-runs it: same settings apart from the
+  name and sample paths, every sample found, byte-identical where the old file
+  still exists). Repo: 36/37 as before. Pi stick: its Chandra, Clement and
+  Miguel sample folders lacked files the presets use (cross-performer samples,
+  e.g. `EDevice3Preset2.wav`), so those presets were silent in places on that
+  stick before the conversion; copied from the repo with `--ignore-existing`,
+  now 29/30 as before. The one left everywhere: Clement preset 1 slot 2,
+  `CLDevice1Preset2.wav`, which is in no copy (also referenced by the original
+  `Clement_fileSettings.xml`).
+- Tests: 82 pass (device/preset JSON, folder listing order, natural order,
+  broken files, state as id, `--profile` refused, folder menu, big-text wrap).
+
+## Control loop at 200 Hz, 2026-11-30 (branch `fable_i2c_control`)
+
+Fred asked for a happy medium at 200 Hz with the 128 x 4 audio buffers kept.
+Measured on the fable Pi 3B (I2C 400 kHz, screen on), Metal Rain, all six
+balls squeezed in simulation, sound card muted with `amixer` (muting with the
+device volume lets the idle detector stop the engine: the numbers are then
+meaningless):
+
+| | 100 Hz | 200 Hz |
+|---|---|---|
+| loop rate held | 100.0 Hz | 200.0 Hz |
+| longest gap between frames | 10.1 ms | 5.1 ms |
+| control thread | 1.7% | 2.9% |
+| whole process | 40.3% | 41.5% |
+| dropped audio buffers | 0 | 0 |
+
+`crossfade_test.sh` at 200 Hz: PASS (0 skipped, no gaps, every fade ends).
+Defaults are now `controlRateHz` 200, `sensors.calibrationFrames` 32 and
+`motion.calibrationFrames` 40 (frame counts, doubled so calibration takes as
+long as before), also in `bin/data/device.json`, the Pi stick and both
+generators. The `devices/<Performer>.json` templates keep 100 Hz: they record
+the instruments as built.
+
+The stress test's memory check said LEAK at both rates (+0.5-0.6 MB per
+change). Not a leak: tracked by hand, memory rises while presets are first
+built under load (up to +9 MB) and returns to the start level a round later
+(40 MB after 50 changes). `crossfade_stress.py` now measures memory after a
+quiet walk through every preset at the start and the end; the rerun reads
+41 -> 40 MB.
+
+## Testing unit: Motion presets, 2026-11-30 (branch `fable_i2c_control`)
+
+The bench Pi (192.168.1.172, device.json "fable") is a testing unit, not one
+of the five performers' instruments. It now starts on a new folder,
+`presets/Motion/`, made by `tools/make_motion_presets.py` (`--data`,
+`--gyro-on` sets device.json `motion.enabled`, `--start` sets state.json):
+Tilt Bells, Spin Flock, Pulse Orbit, Shake Glass, Twist Choir. Each uses both
+the accelerometer (tiltX/tiltY/tilt/shake) and the gyroscope (spin/twist);
+Spin Flock's slots 5-6 are gated by spin (turning plays without a squeeze).
+Speaker limit from Fred: nothing below 120 Hz. `check()` in the script
+refuses oscillator pitch below 48 (C3; pitch 57 = A3 = 440 Hz), FM ratio
+below 2, simple oscillator below 150 Hz, noise, pitched-down grains, and any
+sample not measured under 0.1% energy below 120 Hz (PAD_1-3, RING_3-4,
+HARD_1 and HARD_5 have low end). Benchmark: 4-6% average, fades without gaps
+or clicks. "Has gyro" is now on for this unit (repo bin/data/device.json and
+the stick), so the fable presets' tilt/shake mappings are live there too.
+Not yet listened to on the instrument.
+
+Screen map (every OLED screen rendered by PanelMenu with this unit's
+content): https://claude.ai/artifact/6kz6Wb85j1q8AjpDndyKd4
 
 ## Done since the first handoff
 

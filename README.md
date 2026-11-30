@@ -45,7 +45,7 @@ cd Gaugemancy
 make -j4 Release            # Linux, Raspberry Pi, macOS (command line)
 make -C tests               # unit tests (no openFrameworks needed)
 python3 tools/make_test_data.py
-bin/Gaugemancy --profile Demo
+bin/Gaugemancy --preset Demo/demo_preset_1.json
 ```
 
 `main` is the default, up-to-date branch; no `-b` flag is needed above.
@@ -59,35 +59,63 @@ macOS. The Raspberry Pi setup, wiring, service and SSH workflow are in
 
 ## Settings
 
-All settings are JSON, one folder per performer ("profile"):
+All settings are JSON. Everything that belongs to the instrument is in one
+file per device; a preset is only sound:
 
 ```
-bin/data/gaugemancy.json            {"activeProfile": "Fred"}
-bin/data/Fred/profile.json          sensors, motion, audio device, narration,
-                                    gestures, Pi hardware pins, OSC
-bin/data/Fred/presets/preset_1.json six slots: sample, grain window, voices,
-                                    grain parameters, effect chain; master chain
-bin/data/Fred/audio/                the samples
+bin/data/device.json                  this instrument: audio device, sample rate,
+                                      buffers, device volume, sensors, motion,
+                                      button (6 s power off, click timing), preset
+                                      switch wait and crossfade, Pi pins, screen, OSC
+bin/data/state.json                   the preset playing last (restarts there)
+bin/data/presets/Glass Choir.json     a preset in the main folder
+bin/data/presets/Emi/emi_preset_1.json  a preset in a folder ("Emi")
+bin/data/audio/                       the samples; presets name them from here
+                                      ("BIRDS_1.wav", "Emi/EDevice3Preset1A.wav")
+bin/data/devices/Emi.json             device templates: the settings each of the five
+                                      instruments was built with for its performer
 ```
+
+The five instruments were each made around one performer (Chandra, Clement,
+Emi, Fred, Miguel). Their presets are kept, unchanged, as folders so the show
+can be remounted on any unit; each instrument's own settings (sensor range,
+noise threshold, sound device, gestures) are kept in `devices/<Performer>.json`.
+To make a unit play exactly as that performer's instrument did, copy the
+template over `device.json` (or Settings > Device template in the GUI, then
+Save all).
+
+A preset holds the six slots (sample or synth, grain window, voices, grain
+parameters, effect chain), the master chain and gain, the play mode (multi /
+accumulated) and an optional narration. Changing preset never changes the
+volume, the sound device or any other device setting. Presets are listed main
+folder first, then each folder, in natural name order (`preset_2` before
+`preset_10`); the button's double-click steps through the current folder. Files
+and folders starting with `_` are ignored.
 
 On the Pi the folder is `/media/Data` (a USB stick) when it contains a
-`gaugemancy.json`. Any value can be fixed or driven by a modulation source:
-`sensor1`..`sensor6`, `total` (all balls), `tiltX`, `tiltY`, `tilt`, `shake`,
-with its own `min`/`max` (swap them to invert). Old XML settings convert with
-`python3 tools/convert_xml_settings.py bin/data`.
+`device.json` or `presets/`. Any value can be fixed or driven by a modulation
+source: `sensor1`..`sensor6`, `total` (all balls), `tiltX`, `tiltY`, `tilt`,
+`shake`, `spin`, `twist`, with its own `min`/`max` (swap them to invert).
+
+Older data folders (one folder per performer with a `profile.json`) convert
+with `python3 tools/migrate_to_device.py --data <folder> --dry-run` (then
+without `--dry-run`); nothing is deleted. Old XML settings convert with
+`tools/convert_xml_settings.py` first.
 
 ## The programming window
 
-* **Transport**: presets, save, reload, sensor input (simulation or
+* **Top bar**: every preset by folder, previous / next, "+ copy", save, reload, sensor input (simulation or
   hardware), recording sensor performances to CSV.
 * **Slots**: six waveforms with live grains; click and drag in one to audition
-  it. Drop an audio file on a slot to load it (it is copied into the profile).
+  it. Drop an audio file on a slot to load it (it is copied into `audio/`).
 * **Editor**: the selected slot (sample, window, voices, when it is heard,
   every grain parameter with its sensor mapping, the effect chain: add, remove,
   reorder, enable), the master chain, or the narration.
-* **Profile**: sensors and response curve, motion (level reference, range,
-  smoothing, shake, gyro spin and twist), hit gesture, audio device, Pi pins,
-  the I2C screen and motion sensor (master switch `hardware.i2c.enabled`), OSC.
+* **Settings** (F7): this preset (name, play mode, narration on/off), a new
+  preset in any folder; then the device: sensors and response curve, motion
+  (level reference, range, smoothing, shake, gyro spin and twist), hit gesture,
+  audio device and device volume, Pi pins, the I2C screen and motion sensor
+  (master switch `hardware.i2c.enabled`), OSC.
 * **Screen** (top right): the instrument's own 128x64 screen and menu, live;
   mouse wheel = knob. See docs/RaspberryPi.md, "Using the screen".
 * **3D instrument**: hold a numbered ball to squeeze it, drag to tilt (drives

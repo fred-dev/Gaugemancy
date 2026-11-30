@@ -4,12 +4,20 @@
 // Settings model for Gaugemancy. Plain structs with sensible defaults; the
 // JSON conversion lives in SettingsJson.h and file handling in SettingsStore.h.
 //
-// Files on disk (one folder per performer, the "profile"):
+// Files on disk:
 //
-//   <dataRoot>/gaugemancy.json                 which profile is active
-//   <dataRoot>/<Profile>/profile.json           ProfileSettings
-//   <dataRoot>/<Profile>/presets/preset_1.json  PresetSettings (one per preset)
-//   <dataRoot>/<Profile>/audio/...              sample and narration files
+//   <dataRoot>/device.json                 DeviceSettings: everything that belongs
+//                                          to this instrument (audio device, volume,
+//                                          sensors, button, screen, network...)
+//   <dataRoot>/state.json                  DeviceState: the preset playing last
+//   <dataRoot>/presets/<name>.json         a preset in the main folder
+//   <dataRoot>/presets/<Folder>/<name>.json  a preset in a folder ("Emi", "Fred"...)
+//   <dataRoot>/audio/...                   samples and narration files; a preset
+//                                          names them relative to this folder
+//                                          ("Emi/EDevice3Preset1A.wav")
+//
+// A preset is only sound: changing preset never touches the audio device,
+// the volume or any other device setting.
 //
 // On the Raspberry Pi <dataRoot> is normally the USB stick (/media/Data), on a
 // laptop it is the app's bin/data folder. Both can be overridden from the
@@ -100,7 +108,7 @@ enum class GateMode {
 
 struct SlotSettings {
 	bool enabled = true;
-	std::string file;                       ///< sample file, relative to the profile audio folder
+	std::string file;                       ///< sample file, relative to <dataRoot>/audio
 	WindowType window = WindowType::Hann;
 	GateMode gate = GateMode::Auto;
 	ModSource gateSource = ModSource::None;
@@ -117,28 +125,14 @@ struct SlotSettings {
 	std::vector<ModulatedParam> synthParams; ///< same order as SourceCatalog::find(sourceType)->params
 };
 
-// ----------------------------------------------------------------- presets --
-
-struct PresetSettings {
-	std::string name = "Preset";
-	/// Accumulated mode only: how fast the playhead advances while pressed,
-	/// in fractions of the file per second.
-	float playheadSpeed = 0.012f;
-	std::vector<SlotSettings> slots;        ///< kMaxSlots entries after loading
-	EffectChainSettings masterEffects;      ///< shared chain on the mixed output
-	float masterGain = 1.0f;
-
-	PresetSettings(); ///< kMaxSlots default slots
-};
-
 // --------------------------------------------------------------- narration --
 
 struct NarrationSettings {
-	bool enabled = false;           ///< false: this profile has no narration at all
+	bool enabled = false;           ///< false: this preset has no narration
 	bool skip = false;              ///< true: narration exists but is permanently
-	                                 ///< skipped for this profile (sticks across
-	                                 ///< restarts, unlike a one-off runtime skip)
-	std::string file;               ///< relative to the profile audio folder
+	                                 ///< skipped (sticks across restarts, unlike
+	                                 ///< a one-off runtime skip)
+	std::string file;               ///< relative to <dataRoot>/audio
 	float volume = 1.0f;
 	bool startWithSensor = true;    ///< else starts automatically after autoStartDelayMs
 	int autoStartDelayMs = 5000;
@@ -149,18 +143,38 @@ struct NarrationSettings {
 	EffectChainSettings effects;    ///< chain on the narration output
 };
 
-// ----------------------------------------------------------------- profile --
+// ----------------------------------------------------------------- presets --
 
 enum class PlayMode {
 	Multi,       ///< six slots, each parameter mapped to sensors
 	Accumulated  ///< one slot, total pressure advances the playhead
 };
 
+/// One sound: the six slots, the master chain and an optional narration.
+/// Nothing in here belongs to the device.
+struct PresetSettings {
+	std::string name = "Preset";
+	PlayMode playMode = PlayMode::Multi;
+	/// Accumulated mode only: how fast the playhead advances while pressed,
+	/// in fractions of the file per second.
+	float playheadSpeed = 0.012f;
+	std::vector<SlotSettings> slots;        ///< kMaxSlots entries after loading
+	EffectChainSettings masterEffects;      ///< shared chain on the mixed output
+	float masterGain = 1.0f;
+	/// Plays before the slots when the instrument starts on this preset (or
+	/// it is chosen from the screen menu).
+	NarrationSettings narration;
+
+	PresetSettings(); ///< kMaxSlots default slots
+};
+
+// ------------------------------------------------------------------ device --
+
 struct SensorSettings {
 	int maxRaw = 530;               ///< raw ADC value treated as "fully squeezed"
 	float activeThreshold = 0.035f; ///< normalised values below this count as 0
 	Curve curve = Curve::Linear;
-	int calibrationFrames = 16;     ///< frames averaged at start for the zero point
+	int calibrationFrames = 32;     ///< frames averaged at start for the zero point (160 ms at 200 Hz)
 	float accumulationDenominator = 3.0f; ///< total pressure that counts as 100%
 	float smoothingMs = 0.0f;       ///< low-pass time on each ball, 0 = none
 };
@@ -179,7 +193,7 @@ struct MotionSettings {
 	float smoothingMs = 80.0f;      ///< low-pass time on the tilt values
 	float shakeSensitivity = 0.5f;  ///< movement (g) that counts as a full shake
 	float shakeReleaseMs = 300.0f;  ///< how fast "shake" falls back
-	int calibrationFrames = 20;     ///< frames averaged for the startup reference
+	int calibrationFrames = 40;     ///< frames averaged for the startup reference (200 ms at 200 Hz)
 	// Gyroscope (LSM6DS3TR-C). Ignored when readings carry no gyro.
 	float gyroTimeMs = 500.0f;      ///< how slowly the accelerometer corrects the gyro's tilt
 	float spinRangeDps = 360.0f;    ///< rotation rate (any axis) that reaches spin = 1
@@ -188,10 +202,10 @@ struct MotionSettings {
 };
 
 /// Which output device to open on the Pi instead of api/deviceName/deviceId
-/// below, so the same profile file works unmodified on both a laptop (the
+/// below, so the same device.json works unmodified on both a laptop (the
 /// fields above, used whenever this is disabled or we're not on the Pi) and
 /// the real instrument (a USB sound card, selected here) - no settings edit
-/// needed when copying a profile between them. See Instrument::hardwareExpected().
+/// needed when copying a data folder between them. See Instrument::hardwareExpected().
 struct AudioDeviceOverride {
 	bool enabled = false;
 	std::string api = "default";
@@ -201,12 +215,12 @@ struct AudioDeviceOverride {
 
 struct AudioSettings {
 	int sampleRate = 44100;
-	int bufferSize = 512;
-	int numBuffers = 3;
+	int bufferSize = 128;
+	int numBuffers = 4;
 	std::string api = "default";    ///< "default", "alsa", "pulse", "jack", "coreaudio", "wasapi", "asio", "ds"
 	std::string deviceName;         ///< substring match on the output device name (preferred)
 	int deviceId = -1;              ///< used when deviceName is empty or not found; -1 = system default
-	float masterGain = 1.0f;
+	float masterGain = 1.0f;        ///< the device volume
 	AudioDeviceOverride pi;
 };
 
@@ -277,33 +291,33 @@ struct OscSettings {
 	int telemetryRateHz = 20;
 };
 
-struct ProfileSettings {
-	std::string name = "Default";
+/// Everything that belongs to the instrument rather than to a sound:
+/// <dataRoot>/device.json, one per device.
+struct DeviceSettings {
+	std::string name = "Gaugemancy"; ///< shown on the screen's Status page
 	std::string logLevel = "notice"; ///< verbose, notice, warning, error, silent
-	PlayMode playMode = PlayMode::Multi;
-	int controlRateHz = 100;          ///< sensor read / parameter update rate
-	int presetSwitchMinIntervalMs = 4000;
+	int controlRateHz = 200;          ///< sensor read / parameter update rate (200 Hz measured on the Pi 3B: +1% CPU, 5 ms steps)
+	int presetSwitchMinIntervalMs = 4000; ///< button / gesture: wait at least this long between changes
 	int presetFadeMs = 1500;          ///< crossfade length of a preset change (0 = cut)
-	std::vector<std::string> presetFiles = { "presets/preset_1.json" };
 	SensorSettings sensors;
 	MotionSettings motion;
 	AudioSettings audio;
 	GestureSettings gestures;
 	HardwareSettings hardware;
 	OscSettings osc;
-	NarrationSettings narration;
 };
 
-/// Contents of <dataRoot>/gaugemancy.json.
-struct RootSettings {
-	std::string activeProfile = "Default";
+/// Where a preset lives: its file under <dataRoot>/presets.
+struct PresetEntry {
+	std::string id;     ///< path relative to <dataRoot>/presets, '/' separated: "Emi/emi_preset_1.json"
+	std::string folder; ///< "" for the main folder, else the folder name ("Emi")
 };
 
-/// Run-time state of a profile that is remembered across restarts but is not
-/// a setting: <dataRoot>/<Profile>/state.json. Written by itself (never
-/// together with unsaved edits to the settings).
-struct ProfileState {
-	int lastPreset = 0;             ///< 0-based index of the preset playing last
+/// Run-time state remembered across restarts that is not a setting:
+/// <dataRoot>/state.json. Written by itself (never together with unsaved
+/// edits to the settings).
+struct DeviceState {
+	std::string lastPreset;         ///< PresetEntry::id of the preset playing last
 };
 
 std::string playModeId(PlayMode mode);

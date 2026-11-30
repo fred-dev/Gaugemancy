@@ -14,9 +14,11 @@
 //   7. run the screen menu (PanelController; the I2C bus itself is on its
 //      own thread, I2cPanel, and is never touched here)
 //
-// It owns the loaded settings; the GUI edits them in place through profile()
-// and preset() and then calls settingsChanged() so structural edits (effects
-// added, sample changed, ...) reach the audio graph.
+// It owns the loaded settings: the device (device.json) and every preset
+// (presets/...). The GUI edits them in place through device() and preset()
+// and then calls settingsChanged() so structural edits (effects added,
+// sample changed, ...) reach the audio graph. Changing preset never touches
+// the device settings or the sound device.
 // -----------------------------------------------------------------------------
 
 #include "PanelController.h"
@@ -61,9 +63,16 @@ public:
 	void shutdown();
 
 	// ---- actions (button, gesture, GUI, OSC) ----------------------------------
+	/// The next preset in the same folder (button, hit gesture, OSC).
 	void nextPreset(bool respectMinInterval);
-	void selectPreset(int index);
-	/// Skip the narration now AND for every later start (saved to the profile).
+	/// Crossfade to preset `index`. `startNarration`: chosen on purpose (the
+	/// screen menu), so a preset with a narration starts with it. While a
+	/// narration is running the new preset's narration (or none) takes over.
+	void selectPreset(int index, bool startNarration = false);
+	/// Add a preset in `folder` ("" = main folder), a copy of the current one
+	/// or a default one, write it to disk and switch to it.
+	bool addPreset(const std::string & folder, const std::string & name, bool copyCurrent);
+	/// Skip the narration now AND for every later start (saved to the preset).
 	void skipNarration();
 	/// GUI: skip the narration for this session only, so the slots can be
 	/// heard while programming. Nothing is saved.
@@ -76,16 +85,19 @@ public:
 	bool calibratingGyro() const { return processor_.isCalibratingGyro(); }
 	/// Pulse the speaker relay (toggles the speaker power).
 	void toggleSpeaker();
-	/// Save the profile and every preset on the background thread (the
+	/// Save the device and every preset on the background thread (the
 	/// control loop does not wait for the USB stick). The result is logged
 	/// and shown on the screen.
 	void saveInBackground();
 	/// Quit, and power the Pi off where that is allowed (as the 6 s hold).
 	void requestShutdown(const std::string & why = "shut down from the screen");
+	/// Use devices/<name>.json (one performer's instrument) as this device's
+	/// settings: applied at once (the sound device is reopened), saved only
+	/// with Save.
+	bool applyDeviceTemplate(const std::string & name);
+	/// Read device.json and every preset again (new preset files appear),
+	/// staying on the current preset.
 	bool reloadFromDisk();
-	/// Load a different profile by name (its folder under the data root) and
-	/// switch to it - same machinery as reloadFromDisk(), for a different name.
-	bool switchProfile(const std::string & name);
 	bool saveToDisk(std::string & error);
 	bool savePresetToDisk(std::string & error);
 	bool useSensorMode(SensorMode mode, const std::string & replayFile = "");
@@ -125,9 +137,12 @@ public:
 	bool shutdownSystemRequested() const { return shutdownSystem_; }
 
 	// ---- state for the GUI -----------------------------------------------------
-	ProfileSettings & profile() { return loaded_.profile; }
-	PresetSettings & preset() { return loaded_.presets[presetIndex_]; }
-	std::vector<PresetSettings> & presets() { return loaded_.presets; }
+	DeviceSettings & device() { return lib_.device; }
+	const DeviceSettings & device() const { return lib_.device; }
+	PresetSettings & preset() { return lib_.presets[presetIndex_]; }
+	std::vector<PresetSettings> & presets() { return lib_.presets; }
+	const std::vector<PresetEntry> & presetEntries() const { return lib_.entries; }
+	const PresetEntry & presetEntry() const { return lib_.entries[presetIndex_]; }
 	int presetIndex() const { return presetIndex_; }
 	/// Preset waiting for the running crossfade to finish (-1 = none).
 	int queuedPreset() const { return pendingPreset_; }
@@ -147,6 +162,15 @@ public:
 	/// Latest raw ball readings (hardware / replay; zeros in simulation).
 	const RawSensorFrame & lastRaw() const { return lastRaw_; }
 	const RawSensorFrame & zeroPoints() const { return processor_.zeroPoints(); }
+	/// Control loop as measured over the last second: frames per second, the
+	/// longest gap between two frames and the longest single update().
+	struct LoopStats {
+		float rateHz = 0.0f;
+		float maxGapMs = 0.0f;
+		float maxWorkMs = 0.0f;
+	};
+	const LoopStats & loopStats() const { return loopStats_; }
+
 	/// The screen menu (also drawn by the desktop GUI as a preview).
 	PanelController & panelUi() { return panelUi_; }
 	/// The I2C thread, or null when it is not running.
@@ -162,7 +186,7 @@ public:
 	/// True on a Raspberry Pi build, where missing GPIO/ADC is worth a warning.
 	static bool hardwareExpected();
 	/// settings.pi, applied in place of api/deviceName/deviceId, when enabled
-	/// and hardwareExpected() - so one profile file works unmodified on both
+	/// and hardwareExpected() - so one device.json works unmodified on both
 	/// a laptop and the Pi's USB sound card. Also used by --selftest.
 	static AudioSettings resolveAudioSettings(const AudioSettings & settings);
 
@@ -174,9 +198,12 @@ private:
 	void setNarrationGlitch(bool active) override;
 	void modeChanged(Mode mode) override;
 
+	void updateFrame(uint64_t nowMs);
 	void applyLogLevel(const std::string & level);
 	void startI2c();
 	void rememberPreset();
+	void startPresetNarration(bool restart);
+	int findPreset(const std::string & nameOrId) const;
 	void collectJobResults();
 	void handlePanelCommand(const RemoteCommand & command);
 	void openSensors(SensorMode mode, const std::string & replayFile);
@@ -194,9 +221,11 @@ private:
 
 	Options options_;
 	SettingsStore store_;
-	LoadedProfile loaded_;
+	LoadedLibrary lib_;
 	int presetIndex_ = 0;
 	int pendingPreset_ = -1; ///< preset asked for during a crossfade (-1 = none)
+	bool pendingNarration_ = false; ///< the queued preset was chosen on purpose
+	std::string narrationFile_; ///< narration file loaded in the audio engine
 
 	AudioEngine audio_;
 	bool audioOpen_ = false;
@@ -233,6 +262,14 @@ private:
 	bool shutdownSystem_ = false;
 	bool hadSensorError_ = false;
 	std::deque<std::string> messages_;
+
+	void measureLoop(uint64_t startUs, uint64_t endUs);
+	LoopStats loopStats_;
+	uint64_t loopWindowStartUs_ = 0;
+	uint64_t loopLastStartUs_ = 0;
+	int loopFrames_ = 0;
+	float loopMaxGapMs_ = 0.0f;
+	float loopMaxWorkMs_ = 0.0f;
 
 	PanelController panelUi_ { *this };
 	BackgroundJobs jobs_; ///< last: destroyed first, after finishing its writes

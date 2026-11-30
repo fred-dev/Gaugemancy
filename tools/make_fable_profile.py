@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Create the "fable" showcase profile: 10 presets that show the synth
-sources (analog oscillator, FM operator, simple oscillator, noise), the
-granular engine, the effects, tilt and shake mappings, and the preset
-crossfade.
+"""Create the "fable" showcase presets: 10 presets in the main folder that
+show the synth sources (analog oscillator, FM operator, simple oscillator,
+noise), the granular engine, the effects, tilt and shake mappings, and the
+preset crossfade.
 
-    python3 tools/make_fable_profile.py            # writes bin/data/fable
+    python3 tools/make_fable_profile.py            # writes bin/data/presets/<name>.json
+    python3 tools/make_fable_profile.py --data /media/Data
 
-Granular presets use the shared samples in bin/data/audio (BIRDS, HARD, PAD,
-RING, six of each); they are copied into bin/data/fable/audio. Every slot is
-gated by its own ball: ball N plays slot N.
+Granular presets use the shared samples in <data>/audio (BIRDS, HARD, PAD,
+RING, six of each). Every slot is gated by its own ball: ball N plays slot N.
+Existing preset files with the same names are replaced. device.json (the
+fable unit's settings) is written only when there is none yet.
 """
 
 import json
-import shutil
 import sys
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent.parent / "bin" / "data"
-PROFILE = DATA / "fable"
 FADE_MS = 3000
 
 # ---------------------------------------------------------------- parameters
@@ -246,12 +246,11 @@ PRESETS = [glass_choir, bird_cloud, analog_fifths, rust_engine, frozen_pads, met
 
 # --------------------------------------------------------------------- write
 
-def profile(preset_count):
+def device():
     return {
-        "version": 1, "name": "fable", "logLevel": "notice", "playMode": "multi", "controlRateHz": 100,
+        "version": 1, "name": "fable", "logLevel": "notice", "controlRateHz": 200,
         "presetSwitchMinIntervalMs": 1000, "presetFadeMs": FADE_MS,
-        "presets": ["presets/preset_%d.json" % (i + 1) for i in range(preset_count)],
-        "audio": {"sampleRate": 44100, "bufferSize": 512, "numBuffers": 3, "masterGain": 0.8,
+        "audio": {"sampleRate": 44100, "bufferSize": 128, "numBuffers": 4, "masterGain": 0.8,
                   # On the Pi: the instrument's USB sound card, not the headphone jack.
                   "pi": {"enabled": True, "api": "default", "deviceName": "Sound Blaster", "deviceId": -1}},
         # 6 s button hold powers the Pi off (never on a desktop build).
@@ -260,35 +259,27 @@ def profile(preset_count):
         # parameters to tilt/shake and switching it on changes how they sound.
         "motion": {"enabled": False},
         "hardware": {"longPressQuits": True, "shutdownOnQuit": True, "i2c": {"enabled": True}},
-        "narration": {"enabled": False},
     }
 
-def copy_samples(presets):
-    files = sorted({s["file"] for p in presets for s in p["slots"] if s["file"]})
-    target = PROFILE / "audio"
-    target.mkdir(parents=True, exist_ok=True)
-    missing = []
-    for name in files:
-        source = DATA / "audio" / name
-        if source.exists():
-            shutil.copyfile(source, target / name)
-        elif not (target / name).exists():
-            missing.append(name)
-    return files, missing
-
 def main():
+    data = Path(sys.argv[sys.argv.index("--data") + 1]) if "--data" in sys.argv else DATA
     presets = [make() for make in PRESETS]
-    (PROFILE / "presets").mkdir(parents=True, exist_ok=True)
-    for i, p in enumerate(presets):
-        (PROFILE / "presets" / ("preset_%d.json" % (i + 1))).write_text(json.dumps(p, indent=2) + "\n")
-    (PROFILE / "profile.json").write_text(json.dumps(profile(len(presets)), indent=2) + "\n")
-    files, missing = copy_samples(presets)
-    print("wrote %s: %d presets, %d sample(s), crossfade %d ms" % (PROFILE, len(presets), len(files), FADE_MS))
+    (data / "presets").mkdir(parents=True, exist_ok=True)
+    for p in presets:
+        p["playMode"] = "multi"
+        p["narration"] = {"enabled": False}
+        (data / "presets" / (p["name"] + ".json")).write_text(json.dumps(p, indent=2) + "\n")
+    if not (data / "device.json").exists():
+        (data / "device.json").write_text(json.dumps(device(), indent=2) + "\n")
+        print("wrote %s" % (data / "device.json"))
+    files = sorted({s["file"] for p in presets for s in p["slots"] if s["file"]})
+    missing = [f for f in files if not (data / "audio" / f).exists()]
+    print("wrote %d presets in %s, %d sample(s), crossfade %d ms" % (len(presets), data / "presets", len(files), FADE_MS))
     for i, make in enumerate(PRESETS):
         print("  %2d %-14s %s" % (i + 1, presets[i]["name"], make.__doc__.strip()))
     if missing:
-        print("missing samples (put them in %s): %s" % (DATA / "audio", ", ".join(missing)))
-    print("Try:  bin/Gaugemancy --gui --profile fable --sensors sim")
+        print("missing samples (put them in %s): %s" % (data / "audio", ", ".join(missing)))
+    print('Try:  bin/Gaugemancy --gui --preset "Glass Choir" --sensors sim')
 
 if __name__ == "__main__":
     main()

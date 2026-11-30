@@ -9,6 +9,10 @@ device playing. Python standard library only.
     tools/crossfade_stress.py --host gaugemancy.local
     tools/crossfade_stress.py --quick               # shorter run
     tools/crossfade_stress.py --pid $(pgrep -x Gaugemancy)   # also report CPU and memory
+    tools/crossfade_stress.py --data /media/Data --folder Emi  # one folder's presets
+
+Presets are numbered as the app lists them: the main folder first, then each
+folder (natural order). --folder tests one folder (default: the main folder).
 
 What it does (the sensor input is switched to the simulator for the test and
 back to hardware afterwards, so the balls do not need to be touched):
@@ -37,6 +41,7 @@ import argparse
 import json
 import os
 import random
+import re
 import socket
 import struct
 import sys
@@ -224,17 +229,33 @@ def effect_count(preset_path):
     return count
 
 
-def heaviest_two(data, profile, presets):
-    """1-based numbers of the two presets with the most effects (needs --data)."""
-    if not data or not profile:
+def natural_key(name):
+    """The app's preset order: case ignored, numbers by value (preset_2 < preset_10)."""
+    return [(0, int(t), "") if t.isdigit() else (1, 0, t.lower()) for t in re.split(r"(\d+)", name) if t]
+
+
+def preset_files(data):
+    """Every preset file as the app lists them: [(folder, path)], main folder first."""
+    root = os.path.join(data, "presets")
+    if not os.path.isdir(root):
+        return []
+    ok = lambda n: not n.startswith((".", "_"))
+    out = []
+    names = sorted((n for n in os.listdir(root) if ok(n) and n.endswith(".json")
+                    and os.path.isfile(os.path.join(root, n))), key=natural_key)
+    out += [("", os.path.join(root, n)) for n in names]
+    for folder in sorted((n for n in os.listdir(root) if ok(n) and os.path.isdir(os.path.join(root, n))), key=natural_key):
+        names = sorted((n for n in os.listdir(os.path.join(root, folder)) if ok(n) and n.endswith(".json")), key=natural_key)
+        out += [(folder, os.path.join(root, folder, n)) for n in names]
+    return out
+
+
+def heaviest_two(files, presets):
+    """1-based numbers (within the folder) of the two presets with the most effects."""
+    if len(files) < 2:
         return 1, min(2, presets)
-    try:
-        with open(os.path.join(data, profile, "profile.json")) as f:
-            files = json.load(f).get("presets", [])
-    except (OSError, ValueError):
-        return 1, min(2, presets)
-    ranked = sorted(range(len(files)), key=lambda i: -effect_count(os.path.join(data, profile, files[i])))
-    return (ranked[0] + 1, ranked[1] + 1) if len(ranked) >= 2 else (1, min(2, presets))
+    ranked = sorted(range(len(files)), key=lambda i: -effect_count(files[i]))
+    return ranked[0] + 1, ranked[1] + 1
 
 
 def run(inst, args):
@@ -250,10 +271,10 @@ def run(inst, args):
         time.sleep(0.4)
         inst.poll()
         w = Watch(inst)
-        inst.send("/gm/preset", target)
+        inst.send("/gm/preset", target + args.offset)
         for delay, other in extra_requests:
             w.sample(delay, pump=pump)
-            inst.send("/gm/preset", other)
+            inst.send("/gm/preset", other + args.offset)
         w.sample(min(fade * 0.5, 1.0), pump=pump)
         ended = w.wait_fade_end(settle * (1 + len(extra_requests)) + 4.0)
         w.sample(0.4, pump=pump)
@@ -262,8 +283,8 @@ def run(inst, args):
         problems = []
         if not ended:
             problems.append("fade did not end")
-        if r["preset"] != want:
-            problems.append("ended on preset %s, wanted %d" % (r["preset"], want))
+        if r["preset"] != want + args.offset:
+            problems.append("ended on preset %s, wanted %d" % (r["preset"], want + args.offset))
         if r["skipped"] > args.max_skipped:
             problems.append("%d audio buffers skipped" % r["skipped"])
         if hold and not pump and r["quietest"] < args.min_level:
@@ -280,9 +301,23 @@ def run(inst, args):
     for n in list(range(2, presets + 1)) + [1]:
         change("walk", n)
 
-    mem_start, changes_start = inst.rss_mb(), len(rows)
+    def settled_rss():
+        """Memory after a quiet walk through every preset. The allocator keeps
+        what the busiest moments needed for a while, so a reading straight
+        after heavy scenarios looks like a leak when it is not (measured on
+        the Pi: up to +9 MB after the first round, back to the start level
+        after the next one)."""
+        if inst.rss_mb() is None:
+            return None
+        inst.squeeze_all(0.0)
+        for n in list(range(1, presets + 1)) + [1]:
+            inst.send("/gm/preset", n + args.offset)
+            time.sleep(fade + 0.6)
+        return inst.rss_mb()
 
-    a, b = heaviest_two(args.data, args.profile, presets)
+    mem_start, changes_start = settled_rss(), len(rows)
+
+    a, b = heaviest_two(args.files, presets)
     print("2. heavy: presets %d <-> %d" % (a, b))
     for i in range(args.rounds):
         change("heavy", a if i % 2 == 0 else b)
@@ -310,7 +345,7 @@ def run(inst, args):
     for _ in range(args.rounds * 2):
         target = rng.randint(1, presets)
         current = (inst.state or {}).get("preset")
-        if target == current:
+        if current is not None and target == current - args.offset:
             target = 1 + (target % presets)
         change("random", target, pump=pump)
 
@@ -334,12 +369,12 @@ def run(inst, args):
 
     inst.squeeze_all(0.0)
 
-    mem_end = inst.rss_mb()
+    mem_end = settled_rss()
     changes = len(rows) - changes_start
     if mem_start is not None and mem_end is not None and changes > 0:
         per_change = (mem_end - mem_start) / changes
         leak = per_change > args.max_growth_mb
-        print("memory: %.0f MB after the first walk, %.0f MB at the end, %d changes later: %+.2f MB per change -> %s"
+        print("memory (each after a quiet walk): %.0f MB at the start, %.0f MB at the end, %d changes later: %+.2f MB per change -> %s"
               % (mem_start, mem_end, changes, per_change, "LEAK" if leak else "ok"))
         ok &= not leak
     return ok
@@ -350,10 +385,10 @@ def main():
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=1234, help="the app's osc.controlPort")
     p.add_argument("--listen", type=int, default=1235, help="local port for replies (osc.remotePort)")
-    p.add_argument("--presets", type=int, default=0, help="number of presets (default: read from --data/--profile, else 4)")
-    p.add_argument("--fade-ms", type=float, default=0, help="the profile's presetFadeMs (default: read from the profile, else 1500)")
-    p.add_argument("--data", default="", help="data folder, to read the profile (e.g. bin/data or /media/Data)")
-    p.add_argument("--profile", default="", help="profile name, to read the preset list and fade time")
+    p.add_argument("--presets", type=int, default=0, help="number of presets (default: read from --data, else 4)")
+    p.add_argument("--fade-ms", type=float, default=0, help="device.json presetFadeMs (default: read from --data, else 1500)")
+    p.add_argument("--data", default="", help="data folder, to read the presets and device.json (bin/data, /media/Data)")
+    p.add_argument("--folder", default="", help="preset folder to test (default: the main folder)")
     p.add_argument("--pid", type=int, default=0, help="process id of Gaugemancy on this machine, to report its CPU and memory")
     p.add_argument("--rounds", type=int, default=6)
     p.add_argument("--quick", action="store_true", help="two rounds per scenario")
@@ -365,14 +400,22 @@ def main():
     if args.quick:
         args.rounds = 2
 
-    if args.data and args.profile:
+    args.offset = 0
+    args.files = []
+    if args.data:
+        listed = preset_files(args.data)
+        mine = [i for i, (folder, _) in enumerate(listed) if folder == args.folder]
+        if mine:
+            args.offset = mine[0]
+            args.files = [listed[i][1] for i in mine]
+            args.presets = args.presets or len(mine)
+        else:
+            print("no presets in folder '%s' under %s/presets" % (args.folder, args.data))
         try:
-            with open(os.path.join(args.data, args.profile, "profile.json")) as f:
-                profile = json.load(f)
-            args.presets = args.presets or len(profile.get("presets", []))
-            args.fade_ms = args.fade_ms or float(profile.get("presetFadeMs", 1500))
+            with open(os.path.join(args.data, "device.json")) as f:
+                args.fade_ms = args.fade_ms or float(json.load(f).get("presetFadeMs", 1500))
         except (OSError, ValueError) as error:
-            print("could not read the profile (%s); using defaults" % error)
+            print("could not read device.json (%s); using defaults" % error)
     args.presets = args.presets or 4
     args.fade_ms = args.fade_ms or 1500.0
 
@@ -382,9 +425,9 @@ def main():
               % (args.host, args.port, args.listen))
         return 2
     if inst.state["mode"] != "granular":
-        # Skipping the narration is saved in the profile, so it is not done here.
-        print("the instrument is in '%s' mode: the crossfade test needs the granular mode. Start it with a profile "
-              "without narration (e.g. --profile fable) or skip the narration first." % inst.state["mode"])
+        # Skipping the narration is saved in the preset, so it is not done here.
+        print("the instrument is in '%s' mode: the crossfade test needs the granular mode. Start it on a preset "
+              "without narration (--preset) or skip the narration first." % inst.state["mode"])
         return 2
     print("connected: preset %(preset)s, sensors %(source)s, skipped buffers so far %(skipped)s" % inst.state)
     print("testing %d presets, fade %.0f ms, %d rounds\n" % (args.presets, args.fade_ms, args.rounds))

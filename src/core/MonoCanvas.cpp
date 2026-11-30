@@ -12,8 +12,15 @@ bool MonoCanvas::pixelAt(int x, int y) const {
 	return (bytes_[x + (y / 8) * kWidth] >> (y & 7)) & 1;
 }
 
+void MonoCanvas::setClip(int x, int y, int w, int h) {
+	clipX0_ = std::clamp(x, 0, kWidth);
+	clipY0_ = std::clamp(y, 0, kHeight);
+	clipX1_ = std::clamp(x + w, clipX0_, kWidth);
+	clipY1_ = std::clamp(y + h, clipY0_, kHeight);
+}
+
 void MonoCanvas::pixel(int x, int y, bool on) {
-	if (x < 0 || x >= kWidth || y < 0 || y >= kHeight) return;
+	if (x < clipX0_ || x >= clipX1_ || y < clipY0_ || y >= clipY1_) return;
 	uint8_t & byte = bytes_[x + (y / 8) * kWidth];
 	const uint8_t bit = static_cast<uint8_t>(1u << (y & 7));
 	if (on) byte |= bit;

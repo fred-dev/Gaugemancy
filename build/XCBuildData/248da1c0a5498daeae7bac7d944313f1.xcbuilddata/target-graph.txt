@@ -1,0 +1,2 @@
+Target dependency graph (1 target)
+Target 'Gaugemancy' in project 'Gaugemancy' (no dependencies)

@@ -31,7 +31,6 @@ constexpr float kSourceFrac = 0.27f;      // width of the Source panel in the ed
 constexpr float kParametersFrac = 0.45f;  // height of Parameters (Effects gets the rest)
 
 // Fixed numbers of places, so nothing shifts when a list grows.
-constexpr int kPresetPlaces = 12;
 constexpr int kEffectPlaces = 8;
 constexpr int kParameterRows = 9;       // the grain engine has 9; synths have fewer
 constexpr int kEffectParameterRows = 7; // the reverb has 7; others have fewer
@@ -230,7 +229,7 @@ void ProgrammingGui::windowResized(int, int) {
 }
 
 std::string ProgrammingGui::audioDir() const {
-	return instrument_.store().audioDir(instrument_.profile().name);
+	return instrument_.store().audioDir();
 }
 
 void ProgrammingGui::select(Target target, int slot) {
@@ -249,7 +248,7 @@ int ProgrammingGui::targetIndex() const {
 
 EffectChainSettings & ProgrammingGui::chainOf(int index) {
 	if (index == kMaxSlots) return instrument_.preset().masterEffects;
-	if (index == kMaxSlots + 1) return instrument_.profile().narration.effects;
+	if (index == kMaxSlots + 1) return instrument_.preset().narration.effects;
 	return instrument_.preset().slots[std::clamp(index, 0, kMaxSlots - 1)].effects;
 }
 
@@ -284,7 +283,7 @@ void ProgrammingGui::drawLockMarker(const ofRectangle & tile) const {
 }
 
 void ProgrammingGui::refreshAudioLists() {
-	const ProfileSettings & p = instrument_.profile();
+	const DeviceSettings & p = instrument_.device();
 	deviceNames_ = AudioEngine::outputDeviceNames(p.audio.api);
 	sampleRates_ = instrument_.supportedSampleRates();
 	audioListsStale_ = false;
@@ -295,34 +294,46 @@ void ProgrammingGui::refreshAudioLists() {
 void ProgrammingGui::drawTopBar() {
 	panels_.beginBar("##top", topRect_);
 	ImGui::AlignTextToFramePadding();
-	ImGui::TextUnformatted(instrument_.profile().name.c_str());
+	ImGui::TextUnformatted(instrument_.device().name.c_str());
 	ImGui::SameLine();
 	ImGui::TextDisabled("preset");
+	ImGui::SameLine();
 
-	// A fixed row of places: preset 3 is always the third button.
-	const int count = static_cast<int>(instrument_.presets().size());
-	const float place = ImGui::GetFrameHeight() * 1.35f;
-	for (int i = 0; i < kPresetPlaces; ++i) {
-		ImGui::SameLine();
-		ImGui::PushID(i);
-		ImGui::BeginDisabled(i >= count);
-		if (selectableButton(std::to_string(i + 1), i == instrument_.presetIndex(), ImVec2(place, 0))) {
-			presetRequest_ = i;
+	// Every preset, grouped by folder (the main folder first).
+	const std::vector<PresetEntry> & entries = instrument_.presetEntries();
+	const std::vector<PresetSettings> & presets = instrument_.presets();
+	const PresetEntry & currentEntry = instrument_.presetEntry();
+	std::string shown = (currentEntry.folder.empty() ? std::string() : currentEntry.folder + " / ") + instrument_.preset().name;
+	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18.0f);
+	if (ImGui::BeginCombo("##preset", shown.c_str(), ImGuiComboFlags_HeightLargest)) {
+		std::string folder = "\n";
+		for (size_t i = 0; i < entries.size(); ++i) {
+			if (entries[i].folder != folder) {
+				folder = entries[i].folder;
+				ImGui::SeparatorText(folder.empty() ? "main folder" : folder.c_str());
+			}
+			ImGui::PushID(static_cast<int>(i));
+			bool selected = static_cast<int>(i) == instrument_.presetIndex();
+			if (ImGui::Selectable(("   " + presets[i].name).c_str(), selected)) presetRequest_ = static_cast<int>(i);
+			if (ImGui::IsItemHovered()) ImGui::SetTooltip("presets/%s", entries[i].id.c_str());
+			if (selected) ImGui::SetItemDefaultFocus();
+			ImGui::PopID();
 		}
-		if (i < count && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", instrument_.presets()[i].name.c_str());
-		ImGui::EndDisabled();
-		ImGui::PopID();
+		ImGui::EndCombo();
 	}
 	ImGui::SameLine();
-	if (ImGui::Button("+ copy")) {
-		ProfileSettings & profile = instrument_.profile();
-		instrument_.presets().push_back(instrument_.preset());
-		profile.presetFiles.push_back("presets/preset_" + std::to_string(instrument_.presets().size()) + ".json");
-		instrument_.note("added preset " + std::to_string(instrument_.presets().size()) + " (save to keep it)");
-		presetRequest_ = static_cast<int>(instrument_.presets().size()) - 1;
+	if (ImGui::ArrowButton("##previous", ImGuiDir_Left)) presetRequest_ = std::max(0, instrument_.presetIndex() - 1);
+	ImGui::SameLine();
+	if (ImGui::ArrowButton("##next", ImGuiDir_Right)) {
+		presetRequest_ = std::min(static_cast<int>(presets.size()) - 1, instrument_.presetIndex() + 1);
 	}
 	ImGui::SameLine();
-	ImGui::TextUnformatted((instrument_.preset().name + (instrument_.audio().isFading() ? "  (crossfading)" : "")).c_str());
+	if (ImGui::Button("+ copy")) instrument_.addPreset(currentEntry.folder, "", true);
+	if (ImGui::IsItemHovered()) ImGui::SetTooltip("A copy of this preset in the same folder, written to disk at once");
+	if (instrument_.audio().isFading()) {
+		ImGui::SameLine();
+		ImGui::TextDisabled("(crossfading)");
+	}
 
 	// Right-aligned: files and the two occasional panels, always in this order.
 	const char * labels[] = { "Save all (F12)", "Save preset", "Reload (discard edits)", "Settings (F7)", "Log (F10)",
@@ -480,7 +491,7 @@ void ProgrammingGui::drawSensorsPanel() {
 			ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
 				ImGui::GetColorU32(ImGuiCol_Border, available ? 1.0f : 0.3f));
 			if (available) overlayLevel(inputs.get(extras[i]), live);
-			else if (ImGui::IsItemHovered()) ImGui::SetTooltip("this profile has no gyro (Settings)");
+			else if (ImGui::IsItemHovered()) ImGui::SetTooltip("this device has no gyro (Settings)");
 		}
 		ImGui::TableNextRow();
 		for (int i = 0; i < columns; ++i) {
@@ -525,10 +536,10 @@ void ProgrammingGui::drawPerformancePanel() {
 	const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
 	if (ImGui::Button("recalibrate", ImVec2(half, 0))) instrument_.recalibrate();
 	ImGui::SameLine();
-	ImGui::BeginDisabled(!instrument_.profile().narration.enabled || instrument_.profile().narration.skip);
+	ImGui::BeginDisabled(!instrument_.preset().narration.enabled || instrument_.preset().narration.skip);
 	if (ImGui::Button("always skip narration", ImVec2(half, 0))) instrument_.skipNarration();
 	if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-		ImGui::SetTooltip("Saved: this profile starts straight with the slots from now on");
+		ImGui::SetTooltip("Saved: this preset starts straight with the slots from now on");
 	}
 	ImGui::EndDisabled();
 	// While the narration runs the six slots are silent, so squeezes in the
@@ -560,7 +571,7 @@ void ProgrammingGui::drawSourcePanel() {
 		: "Slot " + std::to_string(selectedSlot_ + 1) + " source";
 	panels_.begin(title + "###source", sourceRect_);
 	if (target_ == Target::Master) drawMasterSource();
-	else if (target_ == Target::Narration) drawNarrationSource(instrument_.profile().narration);
+	else if (target_ == Target::Narration) drawNarrationSource(instrument_.preset().narration);
 	else drawSlotSource(instrument_.preset().slots[selectedSlot_], selectedSlot_);
 	drawMasterGains();
 	panels_.end();
@@ -644,7 +655,7 @@ void ProgrammingGui::drawSlotSource(SlotSettings & slot, int index) {
 void ProgrammingGui::drawMasterSource() {
 	builder_.label("The effects on the right are applied to the mix of all six slots. The gains and the output "
 				   "level are at the foot of this panel whatever tile is selected: preset gain is saved with the "
-				   "preset, profile gain with the profile.");
+				   "preset, device volume with the device (device.json).");
 }
 
 void ProgrammingGui::drawMasterGains() {
@@ -656,7 +667,7 @@ void ProgrammingGui::drawMasterGains() {
 	ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), bottom - blockH));
 	ImGui::Separator();
 	builder_.floatSlider("preset gain", instrument_.preset().masterGain, 0.0f, 4.0f);
-	builder_.floatSlider("profile gain", instrument_.profile().audio.masterGain, 0.0f, 4.0f);
+	builder_.floatSlider("device volume", instrument_.device().audio.masterGain, 0.0f, 4.0f);
 	ImGui::ProgressBar(std::clamp(meterPeak_[0], 0.0f, 1.0f), ImVec2(-FLT_MIN, 0), "output L");
 	ImGui::ProgressBar(std::clamp(meterPeak_[1], 0.0f, 1.0f), ImVec2(-FLT_MIN, 0), "output R");
 }
@@ -703,7 +714,7 @@ void ProgrammingGui::drawParametersPanel() {
 		} else if (target_ == Target::Narration) {
 			// The glitch grain uses fixed values; its position and volume
 			// come from the glitch itself.
-			NarrationSettings & n = instrument_.profile().narration;
+			NarrationSettings & n = instrument_.preset().narration;
 			const auto & specs = grainParamSpecs();
 			for (int i = 0; i < GrainSettings::count(); ++i) {
 				if (std::string(specs[i].id) == "position" || std::string(specs[i].id) == "volume") continue;
@@ -827,8 +838,9 @@ void ProgrammingGui::drawEffectControls(EffectChainSettings & chain, int & selec
 // ============================================================ settings and log
 
 void ProgrammingGui::drawSettingsPanel() {
-	panels_.begin("Settings - profile: " + instrument_.profile().name + "###settings", editorRect_);
-	drawProfileSection();
+	panels_.begin("Settings - device: " + instrument_.device().name + "###settings", editorRect_);
+	drawPresetSection();
+	drawDeviceSection();
 	panels_.end();
 }
 
@@ -840,11 +852,70 @@ void ProgrammingGui::drawLogPanel() {
 	panels_.end();
 }
 
-// ==================================================================== profile
+// ===================================================================== preset
 
-void ProgrammingGui::drawProfileSection() {
-	ProfileSettings & p = instrument_.profile();
+void ProgrammingGui::drawPresetSection() {
+	PresetSettings & preset = instrument_.preset();
+	const PresetEntry & entry = instrument_.presetEntry();
+	builder_.label("THIS PRESET - presets/" + entry.id + " (sound only: nothing here changes the device)");
+	if (builder_.group("Preset", true)) {
+		builder_.text("name", preset.name);
+		int modeIndex = static_cast<int>(preset.playMode);
+		if (builder_.choice("mode", modeIndex, { "Multi (6 slots)", "Accumulated (slot 1)" })) {
+			preset.playMode = modeIndex == 1 ? PlayMode::Accumulated : PlayMode::Multi;
+		}
+		builder_.floatSlider("accumulated playhead speed", preset.playheadSpeed, 0.0f, 0.2f);
+		builder_.toggle("narration first", preset.narration.enabled, [this]() { reloadNarration_ = true; });
+		ImGui::SameLine();
+		ImGui::TextDisabled("file, glitch grain and effects: the Narration tile (F8)");
+		builder_.endGroup();
+	}
+	if (builder_.group("New preset", false)) {
+		std::vector<std::string> folders = instrument_.store().listFolders();
+		std::vector<std::string> choices = { "main folder" };
+		choices.insert(choices.end(), folders.begin(), folders.end());
+		choices.push_back("new folder...");
+		newPresetFolderIndex_ = std::clamp(newPresetFolderIndex_, 0, static_cast<int>(choices.size()) - 1);
+		builder_.choice("folder", newPresetFolderIndex_, choices);
+		bool newFolder = newPresetFolderIndex_ == static_cast<int>(choices.size()) - 1;
+		if (newFolder) builder_.text("new folder name", newPresetFolder_);
+		builder_.text("name", newPresetName_);
+		builder_.toggle("copy this preset", newPresetFromCurrent_);
+		if (builder_.button("create") && !newPresetName_.empty()) {
+			std::string folder = newPresetFolderIndex_ == 0 ? std::string()
+				: newFolder ? SettingsStore::fileNameFor(newPresetFolder_) : folders[newPresetFolderIndex_ - 1];
+			if (instrument_.addPreset(folder, newPresetName_, newPresetFromCurrent_)) newPresetName_.clear();
+		}
+		builder_.label("Presets are files under presets/ (one level of folders). Files and folders starting with "
+					   "'_' are ignored; rename or move files there, then Reload.");
+		builder_.endGroup();
+	}
+	ImGui::Separator();
+}
+
+// ===================================================================== device
+
+void ProgrammingGui::drawDeviceSection() {
+	DeviceSettings & p = instrument_.device();
 	auto changed = [this]() { structureChanged(); };
+	builder_.label("THIS DEVICE - device.json (the same for every preset)");
+	builder_.text("device name", p.name);
+	if (builder_.group("Device template (devices/)", false)) {
+		std::vector<std::string> templates = instrument_.store().listDeviceTemplates();
+		if (templates.empty()) {
+			builder_.label("No templates in devices/. tools/migrate_to_device.py writes one per performer's instrument.");
+		} else {
+			deviceTemplateIndex_ = std::clamp(deviceTemplateIndex_, 0, static_cast<int>(templates.size()) - 1);
+			builder_.choice("template", deviceTemplateIndex_, templates);
+			if (builder_.button("use these device settings")) {
+				instrument_.applyDeviceTemplate(templates[deviceTemplateIndex_]);
+				audioListsStale_ = true;
+			}
+			builder_.label("Each performer's instrument was built around them (sensor range, noise threshold, sound "
+						   "device, gestures). This replaces every setting below; Save all keeps it.");
+		}
+		builder_.endGroup();
+	}
 
 	// Master switch, always visible: an instrument without the gyro has no
 	// tilt or shake, so those sources disappear everywhere when this is off.
@@ -860,34 +931,7 @@ void ProgrammingGui::drawProfileSection() {
 											   : "off: nothing on the I2C bus is opened (units without this hardware)");
 	ImGui::Separator();
 
-	if (builder_.group("Switch / new profile", false)) {
-		std::vector<std::string> names = instrument_.store().listProfiles();
-		int current = static_cast<int>(std::distance(names.begin(), std::find(names.begin(), names.end(), p.name)));
-		if (builder_.choice("profile", current, names) && current >= 0 && current < static_cast<int>(names.size())) {
-			instrument_.switchProfile(names[current]);
-		}
-		builder_.text("new profile name", newProfileName_);
-		builder_.toggle("copy current profile's settings into it", newProfileFromCurrent_);
-		if (builder_.button("create") && !newProfileName_.empty()) {
-			std::string error;
-			bool ok = newProfileFromCurrent_ ? instrument_.store().duplicateProfile(p.name, newProfileName_, error)
-												: instrument_.store().createProfile(newProfileName_, error);
-			if (ok) {
-				instrument_.switchProfile(newProfileName_);
-				newProfileName_.clear();
-			} else {
-				instrument_.note("could not create profile: " + error, true);
-			}
-		}
-		builder_.endGroup();
-	}
-
 	if (builder_.group("Playing", false)) {
-		int modeIndex = static_cast<int>(p.playMode);
-		if (builder_.choice("mode", modeIndex, { "Multi (6 slots)", "Accumulated (slot 1)" })) {
-			p.playMode = modeIndex == 1 ? PlayMode::Accumulated : PlayMode::Multi;
-		}
-		builder_.floatSlider("accumulated playhead speed", instrument_.preset().playheadSpeed, 0.0f, 0.2f);
 		builder_.intSlider("control rate (Hz)", p.controlRateHz, 20, 500);
 		builder_.intSlider("min ms between preset changes", p.presetSwitchMinIntervalMs, 0, 20000);
 		builder_.intSlider("preset crossfade (ms)", p.presetFadeMs, 0, 10000);
@@ -985,12 +1029,12 @@ void ProgrammingGui::drawProfileSection() {
 			restart();
 		}
 		builder_.intSlider("buffers", p.audio.numBuffers, 1, 8, restart);
-		builder_.floatSlider("master gain", p.audio.masterGain, 0.0f, 4.0f);
+		builder_.floatSlider("device volume", p.audio.masterGain, 0.0f, 4.0f);
 		builder_.endGroup();
 	}
 
 	// Above is used as-is on a laptop. On the Pi (Instrument::hardwareExpected()),
-	// this overrides it instead - so the same profile file needs no editing when
+	// this overrides it instead - so the same device.json needs no editing when
 	// copied between the laptop and the instrument's USB sound card.
 	if (builder_.group("Audio device on the Pi (overrides above)", false)) {
 		builder_.toggle("use this on the Pi", p.audio.pi.enabled);
@@ -1053,12 +1097,6 @@ void ProgrammingGui::drawProfileSection() {
 		builder_.endGroup();
 	}
 
-	if (builder_.group("Narration (legacy)", false)) {
-		builder_.toggle("enabled", p.narration.enabled, [this]() { reloadNarration_ = true; });
-		builder_.label("the Narration tile (F8) has the file, glitch grain and effects");
-		builder_.endGroup();
-	}
-
 	if (builder_.group("Logging", false)) {
 		builder_.text("level", p.logLevel);
 		builder_.endGroup();
@@ -1072,7 +1110,7 @@ void ProgrammingGui::update() {
 	float dt = lastUpdateMs_ == 0 ? 0.0f : static_cast<float>(now - lastUpdateMs_) / 1000.0f;
 	lastUpdateMs_ = now;
 	bool simulating = instrument_.sensorSourceName() == "simulation";
-	deviceView_.setTiltEnabled(instrument_.profile().motion.enabled);
+	deviceView_.setTiltEnabled(instrument_.device().motion.enabled);
 	for (int ch = 0; ch < 2; ++ch) {
 		// The meter reads single samples: hold the peak briefly so it is readable.
 		meterPeak_[ch] = std::max(std::fabs(instrument_.audio().masterMeter(ch)), meterPeak_[ch] * 0.92f);
@@ -1103,7 +1141,7 @@ void ProgrammingGui::update() {
 void ProgrammingGui::draw() {
 	ofBackground(18);
 	layout(); // cheap; keeps every rect in step with the window size
-	builder_.setMotionAvailable(instrument_.profile().motion.enabled);
+	builder_.setMotionAvailable(instrument_.device().motion.enabled);
 
 	drawSlotTiles();
 	drawMasterTile();
@@ -1136,7 +1174,7 @@ void ProgrammingGui::draw() {
 }
 
 void ProgrammingGui::drawSlotTiles() {
-	bool accumulated = instrument_.profile().playMode == PlayMode::Accumulated;
+	bool accumulated = instrument_.preset().playMode == PlayMode::Accumulated;
 	for (int i = 0; i < kMaxSlots; ++i) {
 		GrainSlot & slot = instrument_.audio().slot(i);
 		const SlotSettings & settings = instrument_.preset().slots[i];
@@ -1200,7 +1238,7 @@ void ProgrammingGui::drawMasterTile() {
 
 void ProgrammingGui::drawNarrationTile() {
 	NarrationVoice & n = instrument_.audio().narration();
-	const NarrationSettings & settings = instrument_.profile().narration;
+	const NarrationSettings & settings = instrument_.preset().narration;
 	GrainMeter meter {
 		[&n]() { return n.glitchVoices(); },
 		[&n](int v) { return n.glitchGrainPosition(v); },
@@ -1209,7 +1247,7 @@ void ProgrammingGui::drawNarrationTile() {
 	bool glitch = instrument_.mode() == Mode::NarrationGlitch;
 	float head = glitch ? instrument_.glitchPosition() : n.position();
 	std::string title = !settings.enabled ? "Narration (off)" : settings.skip ? "Narration (skipped)" : "N: " + settings.file;
-	// The tile keeps its place even when this profile has no narration.
+	// The tile keeps its place even when this preset has no narration.
 	narrationView_.draw(settings.enabled ? n.sample() : nullptr, title, meter, head, 1.0f, target_ == Target::Narration, glitch);
 }
 
@@ -1255,7 +1293,7 @@ void ProgrammingGui::mousePressed(int x, int y, int) {
 		tileClicked(kMaxSlots);
 	} else if (narrationView_.inside(x, y)) {
 		tileClicked(kMaxSlots + 1);
-		if (instrument_.profile().narration.enabled) {
+		if (instrument_.preset().narration.enabled) {
 			glitchByMouse_ = true;
 			instrument_.setManualGlitch(true, narrationView_.positionAt(x));
 		}

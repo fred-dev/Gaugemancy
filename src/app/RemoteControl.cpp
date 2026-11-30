@@ -73,6 +73,9 @@ ofxOscMessage RemoteControl::stateMessage(const Telemetry & t) const {
 	m.addInt64Arg(static_cast<int64_t>(t.skippedBuffers));
 	m.addFloatArg(t.outputLevel);
 	m.addIntArg(t.fading ? 1 : 0);
+	m.addFloatArg(t.loopRateHz);
+	m.addFloatArg(t.loopMaxGapMs);
+	m.addFloatArg(t.loopMaxWorkMs);
 	return m;
 }
 

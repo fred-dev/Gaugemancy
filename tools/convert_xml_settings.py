@@ -11,10 +11,13 @@ Old layout (one folder per performer, e.g. Fred/):
     Fred/Fred_effectParameterSettings_preset_N.xml  effect parameters
     Fred/Fred_narr.xml                            narration grain settings
 
-New layout (written next to the old files, nothing is deleted):
+Intermediate layout (written next to the old files, nothing is deleted):
     gaugemancy.json
     Fred/profile.json
     Fred/presets/preset_N.json
+
+The app now reads device.json + presets/<Folder>/: run
+tools/migrate_to_device.py on the result (this script says so at the end).
 
 Usage:
     python3 tools/convert_xml_settings.py bin/data                # all performers
@@ -178,8 +181,8 @@ def convert_app_settings(root, log):
         "denominator": get("ACCUMULATION_DENOMINATOR", 4.0),
         "click_ms": get("BUTTON_PRESS_MAX_WAIT", 220),
         "curve": get("EASING_SELECTOR", 0),
-        "buffer": get("BUFFER_SIZE", 512),
-        "buffers": get("NUMBER_OF_BUFFERS", 3),
+        "buffer": get("BUFFER_SIZE", 128),
+        "buffers": get("NUMBER_OF_BUFFERS", 4),
         "device_id": get("AUDIO_DEVICE_ID", -1),
         "has_narration": get("HAS_NARRATION", 0) != 0,
         "narr_volume": get("NARRATION_VOLUME", 1.0),
@@ -528,6 +531,7 @@ def main():
             f.write("\n")
         print("\nwrote %s (activeProfile %s)" % (root_path, active))
     print("converted: %s" % ", ".join(converted))
+    print("\nNext: python3 tools/migrate_to_device.py --data %s   (device.json + preset folders)" % args.data)
     return 0
 
 

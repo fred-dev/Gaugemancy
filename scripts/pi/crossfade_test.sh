@@ -2,8 +2,8 @@
 # -----------------------------------------------------------------------------
 # Crossfade test on the Raspberry Pi with the real sound device. Run ON the Pi:
 #
-#   scripts/pi/crossfade_test.sh                 # profile "fable" (10 presets)
-#   PROFILE=Fred scripts/pi/crossfade_test.sh    # a performer's presets
+#   scripts/pi/crossfade_test.sh                 # the main folder (fable: 10 presets)
+#   FOLDER=Fred scripts/pi/crossfade_test.sh     # one folder's presets
 #   QUICK=1 scripts/pi/crossfade_test.sh         # shorter
 #   MUTE=0 scripts/pi/crossfade_test.sh          # hear it (muted by default)
 #
@@ -17,13 +17,13 @@
 set -uo pipefail
 
 APP_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-PROFILE="${PROFILE:-fable}"
+FOLDER="${FOLDER:-}"
 DATA="${DATA:-$APP_DIR/bin/data}"
 LOG="$APP_DIR/crossfade_test.log"
 cd "$APP_DIR"
 
 exec > >(tee "$LOG") 2>&1
-echo "Crossfade test: profile $PROFILE, data $DATA, $(date)"
+echo "Crossfade test: folder ${FOLDER:-(main)}, data $DATA, $(date)"
 echo "$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || uname -m), $(git log --oneline -1)"
 
 # The speaker stays muted during the test (the checks read the app's own
@@ -44,11 +44,12 @@ fi
 
 echo
 echo "== 1. Offline benchmark (preset build/free times, CPU during a fade)"
-bin/Gaugemancy --data "$DATA" --profile "$PROFILE" --benchmark "${BENCH_SECONDS:-8}" 2>/dev/null
+bin/Gaugemancy --data "$DATA" --folder "${FOLDER:-main}" --benchmark "${BENCH_SECONDS:-8}" 2>/dev/null
 
 echo
 echo "== 2. Live test with the sound device"
-bin/Gaugemancy --headless --data "$DATA" --profile "$PROFILE" --sensors sim > "$APP_DIR/crossfade_app.log" 2>&1 &
+FIRST=$(python3 -c "import sys; sys.path.insert(0, 'tools'); import crossfade_stress as c; f=[p for d, p in c.preset_files('$DATA') if d == '$FOLDER']; print(f[0].split('/presets/', 1)[1] if f else '')")
+bin/Gaugemancy --headless --data "$DATA" ${FIRST:+--preset "$FIRST"} --sensors sim > "$APP_DIR/crossfade_app.log" 2>&1 &
 APP_PID=$!
 sleep "${START_WAIT:-12}"
 if ! kill -0 "$APP_PID" 2>/dev/null; then
@@ -57,7 +58,7 @@ if ! kill -0 "$APP_PID" 2>/dev/null; then
 	STATUS=2
 else
 	grep "gaugemancy" "$APP_DIR/crossfade_app.log" | head -12
-	python3 tools/crossfade_stress.py --data "$DATA" --profile "$PROFILE" --pid "$APP_PID" ${QUICK:+--quick}
+	python3 tools/crossfade_stress.py --data "$DATA" --folder "$FOLDER" --pid "$APP_PID" ${QUICK:+--quick}
 	STATUS=$?
 	python3 tools/gm-ctl.py quit
 	sleep 2

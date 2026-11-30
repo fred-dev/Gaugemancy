@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "name": "fable",
+  "logLevel": "notice",
+  "controlRateHz": 100,
+  "presetSwitchMinIntervalMs": 1000,
+  "presetFadeMs": 3000,
+  "motion": {
+    "enabled": false
+  },
+  "audio": {
+    "sampleRate": 44100,
+    "bufferSize": 128,
+    "numBuffers": 4,
+    "masterGain": 0.8,
+    "pi": {
+      "enabled": true,
+      "api": "default",
+      "deviceName": "Sound Blaster",
+      "deviceId": -1
+    }
+  },
+  "hardware": {
+    "longPressQuits": true,
+    "shutdownOnQuit": true,
+    "i2c": {
+      "enabled": true
+    }
+  }
+}

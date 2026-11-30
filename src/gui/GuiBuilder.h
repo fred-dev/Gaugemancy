@@ -38,7 +38,7 @@ public:
 	bool group(const std::string & name, bool defaultOpen = true);
 	void endGroup();
 
-	/// When false (the profile has no gyro), tilt and shake are not offered in
+	/// When false (the device has no gyro), tilt and shake are not offered in
 	/// source dropdowns. Set once per frame before drawing.
 	void setMotionAvailable(bool available) { motionAvailable_ = available; }
 	bool motionAvailable() const { return motionAvailable_; }
@@ -61,7 +61,7 @@ public:
 	bool choice(const std::string & label, int & current, const std::vector<std::string> & names);
 
 	/// A file name field with a "browse" button alongside. Picked files
-	/// outside `baseDir` are copied into it, so a profile folder stays
+	/// outside `baseDir` are copied into it, so the data folder stays
 	/// self-contained.
 	bool pathField(const std::string & label, std::string & target, const std::string & baseDir, Callback onChange = {});
 

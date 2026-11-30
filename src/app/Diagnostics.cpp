@@ -50,8 +50,35 @@ struct Report {
 	}
 };
 
-LoadedProfile loadFor(const Options & options, const SettingsStore & store) {
-	return options.profile.empty() ? store.loadActiveProfile() : store.loadProfile(options.profile);
+/// The device and the presets, only those of --folder (or of --preset's
+/// folder) when given.
+LoadedLibrary loadFor(const Options & options, const SettingsStore & store) {
+	LoadedLibrary lib = store.loadLibrary();
+	std::string folder = options.folder == "main" ? std::string() : options.folder;
+	bool filter = !options.folder.empty();
+	if (!options.preset.empty()) {
+		for (size_t i = 0; i < lib.entries.size(); ++i) {
+			if (lib.entries[i].id == options.preset || lib.presets[i].name == options.preset) {
+				folder = lib.entries[i].folder;
+				filter = true;
+			}
+		}
+	}
+	if (!filter) return lib;
+	LoadedLibrary only = lib;
+	only.entries.clear();
+	only.presets.clear();
+	for (size_t i = 0; i < lib.entries.size(); ++i) {
+		if (lib.entries[i].folder != folder) continue;
+		only.entries.push_back(lib.entries[i]);
+		only.presets.push_back(lib.presets[i]);
+	}
+	if (only.presets.empty()) {
+		only.warnings.push_back("no presets in folder '" + options.folder + "'");
+		only.entries = lib.entries;
+		only.presets = lib.presets;
+	}
+	return only;
 }
 
 void sleepMs(int ms) {
@@ -60,38 +87,40 @@ void sleepMs(int ms) {
 
 // ------------------------------------------------------------------ self test
 
-void checkSettings(Report & r, const SettingsStore & store, const LoadedProfile & loaded) {
+void checkSettings(Report & r, const SettingsStore & store, const LoadedLibrary & loaded) {
 	r.section("Settings");
 	std::printf("  data folder: %s\n", store.dataRoot().c_str());
-	if (loaded.profileFileFound) {
-		r.pass("profile '" + loaded.profile.name + "' loaded, " + std::to_string(loaded.presets.size()) + " preset(s)");
+	if (loaded.deviceFileFound) {
+		r.pass("device '" + loaded.device.name + "' (device.json) loaded");
 	} else {
-		r.fail("profile '" + loaded.profile.name + "' not found");
+		r.fail("no device.json in " + store.dataRoot());
 	}
+	r.pass(std::to_string(loaded.presets.size()) + " preset(s), " + std::to_string(store.listFolders().size())
+		+ " folder(s) + the main folder");
 	for (const std::string & w : loaded.warnings) r.warn(w);
 }
 
-void checkSamples(Report & r, const SettingsStore & store, const LoadedProfile & loaded) {
+void checkSamples(Report & r, const SettingsStore & store, const LoadedLibrary & loaded) {
 	r.section("Audio files");
-	const std::string & name = loaded.profile.name;
 	for (size_t p = 0; p < loaded.presets.size(); ++p) {
 		const PresetSettings & preset = loaded.presets[p];
+		const std::string & id = loaded.entries[p].id;
 		for (int s = 0; s < kMaxSlots; ++s) {
 			const SlotSettings & slot = preset.slots[s];
-			if (!slot.enabled || slot.file.empty()) continue;
+			if (!slot.enabled || slot.file.empty() || slot.sourceType != "granular") continue;
 			std::string error;
-			auto buffer = GrainSlot::loadSampleFile(store.audioPath(name, slot.file), error);
-			std::string label = "preset " + std::to_string(p + 1) + " slot " + std::to_string(s + 1) + ": " + slot.file;
+			auto buffer = GrainSlot::loadSampleFile(store.audioPath(slot.file), error);
+			std::string label = id + " slot " + std::to_string(s + 1) + ": " + slot.file;
 			if (buffer) r.pass(label);
 			else r.fail(label + " - " + error);
 		}
-	}
-	const NarrationSettings & n = loaded.profile.narration;
-	if (n.enabled) {
-		std::string error;
-		auto buffer = GrainSlot::loadSampleFile(store.audioPath(name, n.file), error);
-		if (buffer) r.pass("narration: " + n.file);
-		else r.fail("narration: " + n.file + " - " + error);
+		const NarrationSettings & n = preset.narration;
+		if (n.enabled) {
+			std::string error;
+			auto buffer = GrainSlot::loadSampleFile(store.audioPath(n.file), error);
+			if (buffer) r.pass(id + " narration: " + n.file);
+			else r.fail(id + " narration: " + n.file + " - " + error);
+		}
 	}
 }
 
@@ -129,7 +158,7 @@ void checkGpio(Report & r, const HardwareSettings & hw) {
 	panel.allOff();
 }
 
-void checkAdc(Report & r, const ProfileSettings & profile) {
+void checkAdc(Report & r, const DeviceSettings & profile) {
 	r.section("Pressure sensors (MCP3008)");
 	if (!ofxgpio::hasHardwareSupport()) return;
 	ofxgpio::Mcp3008 adc;
@@ -164,7 +193,7 @@ void checkI2c(Report & r, const HardwareSettings & hw, bool hasGyro) {
 	const I2cSettings & i2c = hw.i2c;
 	r.section("I2C: screen, knob, motion sensor (" + i2c.bus + ")");
 	if (!i2c.enabled) {
-		r.pass("I2C is off in this profile (hardware.i2c.enabled): nothing opened");
+		r.pass("I2C is off for this device (hardware.i2c.enabled): nothing opened");
 		return;
 	}
 	if (!ofxgpio::hasHardwareSupport()) return;
@@ -258,28 +287,28 @@ int runSelfTest(const Options & options, const std::string & dataRoot) {
 	Report r;
 	std::printf("Gaugemancy self test\n");
 	SettingsStore store(dataRoot);
-	LoadedProfile loaded = loadFor(options, store);
+	LoadedLibrary loaded = loadFor(options, store);
 	checkSettings(r, store, loaded);
 	checkSamples(r, store, loaded);
-	checkGpio(r, loaded.profile.hardware);
-	checkAdc(r, loaded.profile);
-	checkI2c(r, loaded.profile.hardware, loaded.profile.motion.enabled);
+	checkGpio(r, loaded.device.hardware);
+	checkAdc(r, loaded.device);
+	checkI2c(r, loaded.device.hardware, loaded.device.motion.enabled);
 	// The device this machine will really open (on the Pi: the audio.pi block).
-	checkAudioDevices(r, Instrument::resolveAudioSettings(loaded.profile.audio));
+	checkAudioDevices(r, Instrument::resolveAudioSettings(loaded.device.audio));
 	return r.finish();
 }
 
 int runListAudio(const Options & options, const std::string & dataRoot) {
 	SettingsStore store(dataRoot);
-	LoadedProfile loaded = loadFor(options, store);
+	LoadedLibrary loaded = loadFor(options, store);
 	for (const char * api : { "default", "alsa", "pulse", "jack", "coreaudio", "wasapi", "ds", "asio" }) {
 		auto devices = AudioEngine::describeOutputDevices(api);
 		if (devices.empty()) continue;
 		std::printf("%s:\n", api);
 		for (const std::string & d : devices) std::printf("  %s\n", d.c_str());
 	}
-	std::printf("\nconfigured: api '%s', device '%s', id %d\n", loaded.profile.audio.api.c_str(),
-		loaded.profile.audio.deviceName.c_str(), loaded.profile.audio.deviceId);
+	std::printf("\nconfigured: api '%s', device '%s', id %d\n", loaded.device.audio.api.c_str(),
+		loaded.device.audio.deviceName.c_str(), loaded.device.audio.deviceId);
 	return 0;
 }
 
@@ -306,7 +335,7 @@ std::array<SlotOverrides, kMaxSlots> overridesFor(GateCase gates) {
 }
 
 /// Render `blocks` buffers while every ball is squeezed up and down.
-BlockStats measure(AudioEngine & audio, const ProfileSettings & profile, const PresetSettings & preset, int blocks,
+BlockStats measure(AudioEngine & audio, const DeviceSettings & profile, const PresetSettings & preset, int blocks,
 	GateCase gates) {
 	const int bufferSize = profile.audio.bufferSize;
 	const double blockSeconds = static_cast<double>(bufferSize) / profile.audio.sampleRate;
@@ -331,7 +360,7 @@ BlockStats measure(AudioEngine & audio, const ProfileSettings & profile, const P
 		ControlInputs inputs = processor.processNormalised(sim.update(static_cast<float>(blockSeconds)), sim.motion(),
 			static_cast<float>(blockSeconds));
 		auto t0 = std::chrono::steady_clock::now();
-		audio.update(preset, profile.narration, inputs, overrides, 1.0f, static_cast<float>(blockSeconds));
+		audio.update(preset, preset.narration, inputs, overrides, 1.0f, static_cast<float>(blockSeconds));
 		audio.renderOffline(out.data(), bufferSize);
 		double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 		total += seconds;
@@ -362,7 +391,7 @@ struct RenderStats {
 /// any silence or jump in the output comes from the engine, not the input.
 class SteadyRenderer {
 public:
-	SteadyRenderer(AudioEngine & audio, const ProfileSettings & profile)
+	SteadyRenderer(AudioEngine & audio, const DeviceSettings & profile)
 		: audio_(audio), profile_(profile), out_(static_cast<size_t>(profile.audio.bufferSize) * 2) {
 		for (int i = 0; i < kNumSensors; ++i) inputs_.setSensor(i, 0.8f);
 		inputs_.set(ModSource::Total, 0.8f);
@@ -385,7 +414,7 @@ public:
 			// Timed apart: update() runs on the control thread, rendering on
 			// the audio thread, and only the second one can cause a dropout.
 			auto t0 = std::chrono::steady_clock::now();
-			audio_.update(preset, profile_.narration, inputs_, overrides_, 1.0f, static_cast<float>(blockSeconds));
+			audio_.update(preset, preset.narration, inputs_, overrides_, 1.0f, static_cast<float>(blockSeconds));
 			auto t1 = std::chrono::steady_clock::now();
 			audio_.renderOffline(out_.data(), bufferSize);
 			double spent = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count();
@@ -420,7 +449,7 @@ public:
 
 private:
 	AudioEngine & audio_;
-	const ProfileSettings & profile_;
+	const DeviceSettings & profile_;
 	std::vector<float> out_;
 	ControlInputs inputs_;
 	std::array<SlotOverrides, kMaxSlots> overrides_ {};
@@ -428,7 +457,7 @@ private:
 };
 
 /// Crossfade from one preset to another and report cost, gaps and clicks.
-void benchmarkPresetChange(AudioEngine & audio, const ProfileSettings & profile, const LoadedProfile & loaded,
+void benchmarkPresetChange(AudioEngine & audio, const DeviceSettings & profile, const LoadedLibrary & loaded,
 	size_t from, size_t to, const PathResolver & resolve) {
 	const float fadeMs = static_cast<float>(profile.presetFadeMs);
 	SteadyRenderer renderer(audio, profile);
@@ -464,20 +493,20 @@ void benchmarkPresetChange(AudioEngine & audio, const ProfileSettings & profile,
 
 int runBenchmark(const Options & options, const std::string & dataRoot) {
 	SettingsStore store(dataRoot);
-	LoadedProfile loaded = loadFor(options, store);
-	const ProfileSettings & profile = loaded.profile;
+	LoadedLibrary loaded = loadFor(options, store);
+	const DeviceSettings & profile = loaded.device;
 	const int sampleRate = profile.audio.sampleRate;
 	const int bufferSize = profile.audio.bufferSize;
 	const double blockSeconds = static_cast<double>(bufferSize) / sampleRate;
 	const int blocks = std::max(1, static_cast<int>(options.benchmarkSeconds / blockSeconds));
 
-	std::printf("Gaugemancy benchmark: profile '%s', %d Hz, buffer %d, %.1f s per preset\n",
-		profile.name.c_str(), sampleRate, bufferSize, options.benchmarkSeconds);
+	std::printf("Gaugemancy benchmark: device '%s', %zu preset(s), %d Hz, buffer %d, %.1f s per preset\n",
+		profile.name.c_str(), loaded.presets.size(), sampleRate, bufferSize, options.benchmarkSeconds);
 	std::printf("CPU %% is render time / audio time for ONE core; the audio thread must stay well below 100%%.\n\n");
 
 	AudioEngine audio;
 	audio.startOffline(sampleRate, bufferSize);
-	PathResolver resolve = [&](const std::string & f) { return store.audioPath(profile.name, f); };
+	PathResolver resolve = [&](const std::string & f) { return store.audioPath(f); };
 	int worstExit = 0;
 
 	for (size_t p = 0; p < loaded.presets.size(); ++p) {
@@ -501,8 +530,8 @@ int runBenchmark(const Options & options, const std::string & dataRoot) {
 			}
 		}
 		const char * verdict = open.averageCpu < 50.0 && open.worstCpu < 80.0 ? "ok" : (open.averageCpu < 80.0 ? "HIGH" : "TOO HIGH");
-		std::printf("preset %zu '%s': %d slot(s), %d slot effect(s), %zu master effect(s)\n", p + 1, preset.name.c_str(),
-			activeSlots, effects, preset.masterEffects.size());
+		std::printf("preset %zu '%s' (%s): %d slot(s), %d slot effect(s), %zu master effect(s)\n", p + 1, preset.name.c_str(),
+			loaded.entries[p].id.c_str(), activeSlots, effects, preset.masterEffects.size());
 		std::printf("  average %.1f%%  worst block %.1f%%  first block after loading %.1f%%  -> %s\n", open.averageCpu,
 			open.worstCpu, open.firstCpu, verdict);
 		std::printf("  all gates closed: average %.2f%%  worst %.1f%%   one slot open: average %.2f%%  worst %.1f%%\n",

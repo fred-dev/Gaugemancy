@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "name": "Chandra",
+  "logLevel": "error",
+  "controlRateHz": 100,
+  "presetSwitchMinIntervalMs": 4000,
+  "sensors": {
+    "maxRaw": 500,
+    "activeThreshold": 0.018,
+    "curve": "linear",
+    "calibrationFrames": 16,
+    "accumulationDenominator": 3.0,
+    "smoothingMs": 0.0
+  },
+  "audio": {
+    "sampleRate": 44100,
+    "bufferSize": 128,
+    "numBuffers": 4,
+    "api": "default",
+    "deviceName": "",
+    "deviceId": 2,
+    "masterGain": 1.0,
+    "pi": {
+      "enabled": true,
+      "api": "default",
+      "deviceName": "Sound Blaster",
+      "deviceId": -1
+    }
+  },
+  "gestures": {
+    "hitToChangePreset": false,
+    "hitThreshold": 0.25,
+    "troughThreshold": 0.08,
+    "maxPeakMs": 200,
+    "maxTroughMs": 200,
+    "requiredHits": 6,
+    "minSensorsPerHit": 2
+  },
+  "hardware": {
+    "spiDevice": "/dev/spidev0.0",
+    "adcChannels": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "buttonPin": 19,
+    "buttonActiveLow": true,
+    "blueLedPin": 5,
+    "redLedPin": 6,
+    "relayPin": 13,
+    "relayPulseMs": 400,
+    "clickTimeoutMs": 240,
+    "longPressQuits": true,
+    "shutdownOnQuit": true,
+    "i2c": {
+      "enabled": false
+    }
+  },
+  "osc": {
+    "telemetry": false,
+    "remoteHost": "192.168.178.236",
+    "remotePort": 1235,
+    "control": true,
+    "controlPort": 1234,
+    "telemetryRateHz": 20
+  }
+}

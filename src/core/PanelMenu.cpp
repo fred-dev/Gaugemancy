@@ -7,15 +7,25 @@
 namespace gm {
 
 namespace {
-constexpr int kVisibleRows = 7; // below the title line
+constexpr int kBig = MonoCanvas::kBig;
+constexpr int kW = MonoCanvas::kWidth;
+constexpr int kLine = MonoCanvas::kBigLineHeight;     // 16 px
+constexpr int kRows = MonoCanvas::kBigLines - 1;      // 3 rows below the title
+constexpr int kTextLeft = 4;                          // room for the "playing" mark
 constexpr uint64_t kCountdownMs = 3000;
 constexpr uint64_t kGyroCountdownMs = 2000;
 constexpr uint64_t kDoneShownMs = 3000;
+// Sliding text: wait, slide, wait at the end, start again.
+constexpr uint64_t kSlideWaitMs = 1200;
+constexpr uint64_t kSlideEndMs = 1000;
+constexpr float kSlidePxPerSecond = 36.0f;
 
 const std::vector<int> kDimChoices = { 0, 10, 30, 60, 120, 300 };
 const std::vector<std::string> kDimLabels = { "never", "10 s", "30 s", "1 min", "2 min", "5 min" };
+const std::vector<std::string> kDimShort = { "never", "10s", "30s", "1m", "2m", "5m" };
 const std::vector<int> kSleepChoices = { 0, 60, 120, 300, 600, 1800 };
 const std::vector<std::string> kSleepLabels = { "never", "1 min", "2 min", "5 min", "10 min", "30 min" };
+const std::vector<std::string> kSleepShort = { "never", "1m", "2m", "5m", "10m", "30m" };
 
 int nearestIndex(const std::vector<int> & choices, int value) {
 	int best = 0;
@@ -37,8 +47,14 @@ std::string shortMode(const std::string & mode) {
 	return mode;
 }
 
-std::string presetLine(int index, const std::string & name) {
-	return std::to_string(index + 1) + " " + name;
+int bigWidth(const std::string & s) {
+	return MonoCanvas::textWidth(s, kBig);
+}
+
+std::string pair(int a, int b) {
+	char text[32];
+	std::snprintf(text, sizeof(text), "%4d  %4d", a, b);
+	return text;
 }
 } // namespace
 
@@ -54,12 +70,43 @@ float PanelMenu::dbToGain(float db) {
 	return std::pow(10.0f, db / 20.0f);
 }
 
-std::string PanelMenu::formatDb(float gain) {
+std::string PanelMenu::formatDbShort(float gain) {
 	float db = gainToDb(gain);
 	if (db < kMinDb) return "off";
 	char text[16];
-	std::snprintf(text, sizeof(text), "%+.0fdB", std::round(db) == 0.0f ? 0.0f : db);
+	std::snprintf(text, sizeof(text), "%+.0f", std::round(db) == 0.0f ? 0.0f : db);
 	return text;
+}
+
+std::string PanelMenu::formatDb(float gain) {
+	std::string db = formatDbShort(gain);
+	return db == "off" ? db : db + "dB";
+}
+
+std::vector<std::string> PanelMenu::wrap(const std::string & text, int columns, int lines) {
+	std::vector<std::string> out;
+	std::string rest = text;
+	while (!rest.empty() && static_cast<int>(out.size()) < lines) {
+		while (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
+		if (rest.empty()) break;
+		if (static_cast<int>(rest.size()) <= columns) {
+			out.push_back(rest);
+			rest.clear();
+			break;
+		}
+		size_t cut = rest.rfind(' ', static_cast<size_t>(columns));
+		if (cut == std::string::npos || cut == 0) cut = static_cast<size_t>(columns);
+		out.push_back(rest.substr(0, cut));
+		rest = rest.substr(cut);
+	}
+	if (!out.empty()) {
+		while (!out.back().empty() && out.back().back() == ' ') out.back().pop_back();
+		// Cut short: say so with a '.' at the end.
+		while (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
+		if (!rest.empty()) out.back() = fitText(out.back() + "..", columns);
+		else out.back() = fitText(out.back(), columns);
+	}
+	return out;
 }
 
 void PanelMenu::toast(const std::string & message, uint64_t nowMs) {
@@ -89,7 +136,7 @@ bool PanelMenu::isLive() const {
 	case Screen::ShutDown:
 		return true;
 	default:
-		return false;
+		return scrolling_ || nowMs_ < toastUntilMs_;
 	}
 }
 
@@ -99,7 +146,7 @@ void PanelMenu::go(Screen screen) {
 	cursorStack_.push_back({ screen_, cursor_ });
 	screen_ = screen;
 	cursor_ = 0;
-	scroll_ = 0;
+	page_ = 0;
 	// A knob still held from the push that got here must not count as a new hold.
 	holdStartMs_ = 0;
 	holdUsed_ = true;
@@ -113,7 +160,7 @@ void PanelMenu::back() {
 	screen_ = cursorStack_.back().first;
 	cursor_ = cursorStack_.back().second;
 	cursorStack_.pop_back();
-	scroll_ = 0;
+	page_ = 0;
 	holdStartMs_ = 0;
 	holdUsed_ = true;
 	if (screen_ == Screen::Home) goHome();
@@ -123,7 +170,7 @@ void PanelMenu::goHome() {
 	screen_ = Screen::Home;
 	cursorStack_.clear();
 	cursor_ = 0;
-	scroll_ = 0;
+	page_ = 0;
 	holdStartMs_ = 0;
 	holdUsed_ = true;
 }
@@ -132,6 +179,16 @@ void PanelMenu::save(PanelHost & host) {
 	host.saveSettings();
 	unsaved_ = false;
 	toast("Saving...", nowMs_);
+}
+
+void PanelMenu::openFolder(const std::string & folder, PanelHost & host) {
+	go(Screen::Folder);
+	folder_ = folder;
+	// Start on the preset playing, when it is in this folder.
+	std::vector<Item> list = items(host);
+	for (int k = 0; k < static_cast<int>(list.size()); ++k) {
+		if (list[k].mark) cursor_ = k;
+	}
 }
 
 // ================================================================= update --
@@ -173,14 +230,16 @@ void PanelMenu::update(const PanelInput & input, uint64_t nowMs, PanelHost & hos
 	case Screen::Home:
 		updateHome(input, nowMs, host);
 		if (released && holdStartMs_ != 0 && !holdUsed_ && host.panelSettings().lockHome) {
-			toast("Hold the knob: menu", nowMs);
+			toast("Hold knob for menu", nowMs);
 		}
 		break;
 	case Screen::Menu:
 	case Screen::Presets:
+	case Screen::Folder:
 	case Screen::Volume:
 	case Screen::Sensors:
 	case Screen::Display:
+	case Screen::Status:
 		updateList(input, host);
 		break;
 	case Screen::Edit:
@@ -188,14 +247,7 @@ void PanelMenu::update(const PanelInput & input, uint64_t nowMs, PanelHost & hos
 		break;
 	case Screen::Balls:
 	case Screen::Motion:
-		if (input.push || input.confirm || input.back) back();
-		break;
-	case Screen::Status:
-		if (input.turns != 0) {
-			int lines = static_cast<int>(host.statusLines().size());
-			scroll_ = std::clamp(scroll_ + input.turns, 0, std::max(0, lines - kVisibleRows));
-		}
-		if (input.push || input.confirm || input.back) back();
+		updatePages(input, 3);
 		break;
 	case Screen::Calibrate:
 		updateCalibrate(input, nowMs, host);
@@ -212,7 +264,7 @@ void PanelMenu::updateHome(const PanelInput & input, uint64_t nowMs, PanelHost &
 		if (input.push || input.confirm) go(Screen::Menu);
 		return;
 	}
-	if (input.turns != 0) toast("Locked: hold the knob", nowMs);
+	if (input.turns != 0) toast("Locked: hold knob", nowMs);
 	if (input.pushDown && holdStartMs_ != 0 && !holdUsed_ && nowMs - holdStartMs_ >= kHoldToOpenMs) {
 		go(Screen::Menu);
 	}
@@ -230,8 +282,9 @@ void PanelMenu::updateList(const PanelInput & input, PanelHost & host) {
 		back();
 		return;
 	}
-	if ((input.push || input.confirm) && list[cursor_].action) {
-		list[cursor_].action();
+	if (input.push || input.confirm) {
+		if (list[cursor_].action) list[cursor_].action();
+		else if (screen_ == Screen::Status) back(); // read only: a push leaves
 	}
 }
 
@@ -253,6 +306,11 @@ void PanelMenu::updateEdit(const PanelInput & input) {
 		if (edit_.index != edit_.original) unsaved_ = true;
 		back();
 	}
+}
+
+void PanelMenu::updatePages(const PanelInput & input, int pages) {
+	page_ = std::clamp(page_ + input.turns, 0, pages - 1);
+	if (input.push || input.confirm || input.back) back();
 }
 
 void PanelMenu::updateCalibrate(const PanelInput & input, uint64_t nowMs, PanelHost & host) {
@@ -316,7 +374,7 @@ void PanelMenu::startVolumeEdit(bool device, PanelHost & host) {
 	int index = db < kMinDb ? 0 : 1 + static_cast<int>(std::lround(std::clamp(db, kMinDb, kMaxDb) - kMinDb));
 
 	edit_ = Edit {};
-	edit_.title = device ? "Device volume" : "Preset volume";
+	edit_.title = device ? "Device vol" : "Preset vol";
 	edit_.labels = labels;
 	edit_.index = edit_.original = index;
 	PanelHost * h = &host;
@@ -348,13 +406,15 @@ void PanelMenu::startChoiceEdit(const std::string & title, const std::vector<std
 
 // ================================================================== lists --
 
-std::string PanelMenu::title(PanelHost & host) const {
+std::string PanelMenu::title(PanelHost &) const {
 	switch (screen_) {
 	case Screen::Menu: return "Menu";
-	case Screen::Presets: return "Presets (" + std::to_string(host.presetCount()) + ")";
-	case Screen::Volume: return "Volume";
+	case Screen::Presets: return "Presets";
+	case Screen::Folder: return folder_;
+	case Screen::Volume: return "Volume dB";
 	case Screen::Sensors: return "Sensors";
 	case Screen::Display: return "Display";
+	case Screen::Status: return "Status";
 	default: return "";
 	}
 }
@@ -365,12 +425,27 @@ std::vector<PanelMenu::Item> PanelMenu::items(PanelHost & host) const {
 	std::vector<Item> list;
 	std::string saveMark = unsaved_ ? "*" : "";
 
+	auto presetItem = [&](int i) {
+		Item item { host.presetName(i), i == host.queuedPreset() ? ".." : "", [self, h, i] {
+			if (i != h->currentPreset() || h->queuedPreset() >= 0) {
+				h->choosePreset(i);
+				self->toast(h->presetName(i), self->nowMs_);
+			}
+			self->goHome();
+		} };
+		item.mark = i == host.currentPreset();
+		return item;
+	};
+
 	switch (screen_) {
 	case Screen::Menu:
 		list.push_back({ "< Home", "", [self] { self->goHome(); } });
 		list.push_back({ "Presets", ">", [self, h] {
 			self->go(Screen::Presets);
-			self->cursor_ = h->currentPreset() + 1; // start on the one playing
+			std::vector<Item> presets = self->items(*h);
+			for (int k = 0; k < static_cast<int>(presets.size()); ++k) {
+				if (presets[k].mark) self->cursor_ = k; // start on the one playing
+			}
 		} });
 		list.push_back({ "Volume", ">", [self] { self->go(Screen::Volume); } });
 		list.push_back({ "Sensors", ">", [self] { self->go(Screen::Sensors); } });
@@ -381,45 +456,58 @@ std::vector<PanelMenu::Item> PanelMenu::items(PanelHost & host) const {
 				self->goHome();
 			} });
 		}
-		list.push_back({ "Speaker on/off", "", [self, h] {
+		list.push_back({ "Speaker", "", [self, h] {
 			h->toggleSpeaker();
 			self->toast("Speaker switched", self->nowMs_);
 		} });
 		list.push_back({ "Status", ">", [self] { self->go(Screen::Status); } });
 		list.push_back({ "Display", ">", [self] { self->go(Screen::Display); } });
-		list.push_back({ "Save settings", saveMark, [self, h] { self->save(*h); } });
+		list.push_back({ "Save", saveMark, [self, h] { self->save(*h); } });
 		if (host.canShutDown()) {
 			list.push_back({ "Shut down", ">", [self] { self->go(Screen::ShutDown); } });
 		}
 		break;
 
-	case Screen::Presets:
+	case Screen::Presets: {
+		list.push_back({ "< Back", "", [self] { self->back(); } });
+		// The main folder's presets first, then one row per folder.
+		std::vector<std::string> folders;
+		for (int i = 0; i < host.presetCount(); ++i) {
+			std::string folder = host.presetFolder(i);
+			if (folder.empty()) {
+				list.push_back(presetItem(i));
+			} else if (std::find(folders.begin(), folders.end(), folder) == folders.end()) {
+				folders.push_back(folder);
+			}
+		}
+		std::string playing = host.presetFolder(host.currentPreset());
+		for (const std::string & folder : folders) {
+			Item item { folder, ">", [self, h, folder] { self->openFolder(folder, *h); } };
+			item.mark = folder == playing;
+			list.push_back(item);
+		}
+		break;
+	}
+
+	case Screen::Folder:
 		list.push_back({ "< Back", "", [self] { self->back(); } });
 		for (int i = 0; i < host.presetCount(); ++i) {
-			std::string mark = i == host.currentPreset() ? "*" : " ";
-			std::string value = i == host.queuedPreset() ? "next" : "";
-			list.push_back({ mark + presetLine(i, host.presetName(i)), value, [self, h, i] {
-				if (i != h->currentPreset() || h->queuedPreset() >= 0) {
-					h->choosePreset(i);
-					self->toast("Preset " + std::to_string(i + 1), self->nowMs_);
-				}
-				self->goHome();
-			} });
+			if (host.presetFolder(i) == folder_) list.push_back(presetItem(i));
 		}
 		break;
 
 	case Screen::Volume:
 		list.push_back({ "< Back", "", [self] { self->back(); } });
-		list.push_back({ "Device", formatDb(host.deviceGain()), [self, h] { self->startVolumeEdit(true, *h); } });
-		list.push_back({ "This preset", formatDb(host.presetGain()), [self, h] { self->startVolumeEdit(false, *h); } });
-		list.push_back({ "Save settings", saveMark, [self, h] { self->save(*h); } });
+		list.push_back({ "Device", formatDbShort(host.deviceGain()), [self, h] { self->startVolumeEdit(true, *h); } });
+		list.push_back({ "Preset", formatDbShort(host.presetGain()), [self, h] { self->startVolumeEdit(false, *h); } });
+		list.push_back({ "Save", saveMark, [self, h] { self->save(*h); } });
 		break;
 
 	case Screen::Sensors:
 		list.push_back({ "< Back", "", [self] { self->back(); } });
-		list.push_back({ "Balls (live)", ">", [self] { self->go(Screen::Balls); } });
-		list.push_back({ "Motion (live)", ">", [self] { self->go(Screen::Motion); } });
-		list.push_back({ "Recalibrate", ">", [self] {
+		list.push_back({ "Balls", ">", [self] { self->go(Screen::Balls); } });
+		list.push_back({ "Motion", ">", [self] { self->go(Screen::Motion); } });
+		list.push_back({ "Calibrate", ">", [self] {
 			self->calibrateGyroOnly_ = false;
 			self->calibrationPhase_ = CalibrationPhase::Confirm;
 			self->go(Screen::Calibrate);
@@ -436,34 +524,38 @@ std::vector<PanelMenu::Item> PanelMenu::items(PanelHost & host) const {
 	case Screen::Display: {
 		PanelSettings & p = host.panelSettings();
 		list.push_back({ "< Back", "", [self] { self->back(); } });
-		list.push_back({ "Brightness", std::to_string(p.brightness + 1) + "/5", [self, h] {
+		list.push_back({ "Bright", std::to_string(p.brightness + 1) + "/5", [self, h] {
 			self->startChoiceEdit("Brightness", { "1", "2", "3", "4", "5" }, h->panelSettings().brightness,
 				[h](int i) { h->panelSettings().brightness = i; });
 		} });
-		list.push_back({ "Dim after", kDimLabels[nearestIndex(kDimChoices, p.dimSeconds)], [self, h] {
+		list.push_back({ "Dim", kDimShort[nearestIndex(kDimChoices, p.dimSeconds)], [self, h] {
 			self->startChoiceEdit("Dim after", kDimLabels, nearestIndex(kDimChoices, h->panelSettings().dimSeconds),
 				[h](int i) { h->panelSettings().dimSeconds = kDimChoices[i]; });
 		} });
-		list.push_back({ "Sleep after", kSleepLabels[nearestIndex(kSleepChoices, p.sleepSeconds)], [self, h] {
+		list.push_back({ "Sleep", kSleepShort[nearestIndex(kSleepChoices, p.sleepSeconds)], [self, h] {
 			self->startChoiceEdit("Sleep after", kSleepLabels,
 				nearestIndex(kSleepChoices, h->panelSettings().sleepSeconds),
 				[h](int i) { h->panelSettings().sleepSeconds = kSleepChoices[i]; });
 		} });
-		list.push_back({ "Knob", p.knobReverse ? "reversed" : "normal", [self, h] {
+		list.push_back({ "Knob", p.knobReverse ? "rev" : "norm", [self, h] {
 			h->panelSettings().knobReverse = !h->panelSettings().knobReverse;
 			self->unsaved_ = true;
 		} });
-		list.push_back({ "Flip screen", onOff(p.flip), [self, h] {
+		list.push_back({ "Flip", onOff(p.flip), [self, h] {
 			h->panelSettings().flip = !h->panelSettings().flip;
 			self->unsaved_ = true;
 		} });
-		list.push_back({ "Lock home", onOff(p.lockHome), [self, h] {
+		list.push_back({ "Lock", onOff(p.lockHome), [self, h] {
 			h->panelSettings().lockHome = !h->panelSettings().lockHome;
 			self->unsaved_ = true;
 		} });
-		list.push_back({ "Save settings", saveMark, [self, h] { self->save(*h); } });
+		list.push_back({ "Save", saveMark, [self, h] { self->save(*h); } });
 		break;
 	}
+
+	case Screen::Status:
+		for (const std::string & line : host.statusLines()) list.push_back({ line, "", nullptr });
+		break;
 
 	default:
 		break;
@@ -473,215 +565,282 @@ std::vector<PanelMenu::Item> PanelMenu::items(PanelHost & host) const {
 
 // ================================================================= render --
 
+void PanelMenu::bigText(MonoCanvas & c, int x, int y, int w, const std::string & text, bool on, bool scroll,
+	uint64_t nowMs) const {
+	int width = bigWidth(text);
+	if (width <= w + kBig) { // the last column's gap may stick out
+		c.text(x, y, text, on, kBig);
+		return;
+	}
+	if (!scroll) {
+		c.text(x, y, fitText(text, std::max(1, (w + kBig) / MonoCanvas::kBigCharWidth)), on, kBig);
+		return;
+	}
+	scrolling_ = true;
+	const int overflow = width - w;
+	const uint64_t slideMs = static_cast<uint64_t>(static_cast<float>(overflow) * 1000.0f / kSlidePxPerSecond);
+	const uint64_t t = (nowMs - std::min(nowMs, lastInputMs_)) % (kSlideWaitMs + slideMs + kSlideEndMs);
+	int offset = 0;
+	if (t >= kSlideWaitMs + slideMs) offset = overflow;
+	else if (t > kSlideWaitMs) offset = static_cast<int>(static_cast<float>(t - kSlideWaitMs) * kSlidePxPerSecond / 1000.0f);
+	c.setClip(x, y, w, kLine);
+	c.text(x - offset, y, text, on, kBig);
+	c.clearClip();
+}
+
+void PanelMenu::bigLine(MonoCanvas & c, int line, const std::string & text, uint64_t nowMs, bool scroll) const {
+	bigText(c, 0, line * kLine + 1, kW, text, true, scroll, nowMs);
+}
+
+void PanelMenu::title(MonoCanvas & c, const std::string & text, uint64_t nowMs, const std::string & right) const {
+	c.fillRect(0, 0, kW, kLine);
+	int rightWidth = right.empty() ? 0 : bigWidth(right);
+	// The title comes first: a counter that would push it out is left off.
+	if (rightWidth > 0 && bigWidth(text) + rightWidth + 4 > kW - 2 + kBig) rightWidth = 0;
+	if (rightWidth > 0) c.text(kW - rightWidth + kBig, 1, right, false, kBig);
+	bigText(c, 2, 1, kW - 2 - (rightWidth > 0 ? rightWidth + 4 : 2), text, false, true, nowMs);
+}
+
 void PanelMenu::render(MonoCanvas & c, uint64_t nowMs, PanelHost & host) const {
 	c.clear();
+	scrolling_ = false;
 	switch (screen_) {
 	case Screen::Home: renderHome(c, nowMs, host); break;
 	case Screen::Menu:
 	case Screen::Presets:
+	case Screen::Folder:
 	case Screen::Volume:
 	case Screen::Sensors:
-	case Screen::Display: renderList(c, host); break;
-	case Screen::Edit: renderEdit(c); break;
+	case Screen::Display:
+	case Screen::Status: renderList(c, nowMs, host); break;
+	case Screen::Edit: renderEdit(c, nowMs); break;
 	case Screen::Balls: renderBalls(c, host); break;
 	case Screen::Motion: renderMotion(c, host); break;
 	case Screen::Calibrate: renderCalibrate(c, nowMs, host); break;
-	case Screen::Status: renderStatus(c, host); break;
 	case Screen::ShutDown: renderShutDown(c, nowMs); break;
 	}
+	renderToast(c, nowMs);
 }
 
-void PanelMenu::renderTitle(MonoCanvas & c, const std::string & text) const {
-	c.fillRect(0, 0, MonoCanvas::kWidth, MonoCanvas::kLineHeight);
-	c.text(1, 0, fitText(text, MonoCanvas::kColumns), false);
-}
-
-void PanelMenu::renderFooter(MonoCanvas & c, uint64_t nowMs, const std::string & fallback) const {
-	const std::string & text = nowMs < toastUntilMs_ ? toast_ : fallback;
-	c.textLine(7, text);
+void PanelMenu::renderToast(MonoCanvas & c, uint64_t nowMs) const {
+	if (nowMs >= toastUntilMs_ || toast_.empty()) return;
+	// Over the bottom half: two lines of the big font.
+	std::vector<std::string> lines = wrap(toast_, MonoCanvas::kBigColumns, 2);
+	c.fillRect(0, 31, kW, MonoCanvas::kHeight - 31, false);
+	c.hline(0, 31, kW);
+	for (size_t i = 0; i < lines.size(); ++i) {
+		int y = lines.size() == 1 ? 40 : 33 + static_cast<int>(i) * kLine;
+		c.text((kW - bigWidth(lines[i]) + kBig) / 2, y, lines[i], true, kBig);
+	}
 }
 
 void PanelMenu::renderHome(MonoCanvas & c, uint64_t nowMs, PanelHost & host) const {
-	int count = host.presetCount();
 	int current = host.currentPreset();
-	std::string left = "P" + std::to_string(current + 1) + "/" + std::to_string(count);
-	std::string right = shortMode(host.modeName());
-	c.fillRect(0, 0, MonoCanvas::kWidth, MonoCanvas::kLineHeight);
-	c.text(1, 0, left, false);
-	c.text(MonoCanvas::kWidth - MonoCanvas::textWidth(right), 0, right, false);
+	std::string folder = host.presetFolder(current);
 
-	c.text(0, 9, fitText(host.presetName(current), MonoCanvas::kColumns));
-	int queued = host.queuedPreset();
-	if (queued >= 0) {
-		c.text(0, 18, fitText("next " + presetLine(queued, host.presetName(queued)), MonoCanvas::kColumns));
-	} else if (host.presetFading()) {
-		c.text(0, 18, "crossfading...");
+	// Line 1: the preset's name (slides when it is long).
+	bigText(c, 0, 0, kW, host.presetName(current), true, true, nowMs);
+
+	// Line 2: place in its folder and the device volume - or the narration.
+	std::string mode = host.modeName();
+	if (mode != "granular") {
+		c.text(0, 17, shortMode(mode), true, kBig);
+	} else {
+		std::string left;
+		if (host.queuedPreset() >= 0 || host.presetFading()) {
+			left = "fading";
+		} else {
+			int place = 0, total = 0;
+			for (int i = 0; i < host.presetCount(); ++i) {
+				if (host.presetFolder(i) != folder) continue;
+				++total;
+				if (i < current) ++place;
+			}
+			left = std::to_string(place + 1) + "/" + std::to_string(total);
+		}
+		std::string right = formatDb(host.deviceGain());
+		c.text(0, 17, left, true, kBig);
+		c.text(kW - bigWidth(right) + kBig, 17, right, true, kBig);
 	}
-	c.text(0, 27, "Vol " + formatDb(host.deviceGain()) + "  Pre " + formatDb(host.presetGain()));
 
-	// Six balls as columns, then the output meter, then the tilt dot.
+	// Lower half: the six balls, the output meter and the tilt.
 	const ControlInputs & in = host.controlInputs();
-	constexpr int top = 37, height = 17;
+	constexpr int top = 34, height = 30;
 	for (int i = 0; i < kNumSensors; ++i) {
-		int x = 1 + i * 13;
-		c.rect(x, top, 10, height);
+		int x = i * 14;
+		c.rect(x, top, 12, height);
 		int fill = static_cast<int>(std::clamp(in.sensor(i), 0.0f, 1.0f) * (height - 2) + 0.5f);
-		c.fillRect(x + 1, top + height - 1 - fill, 8, fill);
+		c.fillRect(x + 1, top + height - 1 - fill, 10, fill);
 	}
 	int meter = static_cast<int>(std::clamp(host.outputLevel(), 0.0f, 1.0f) * (height - 2) + 0.5f);
-	c.rect(82, top, 6, height);
-	c.fillRect(83, top + height - 1 - meter, 4, meter);
+	c.rect(86, top, 8, height);
+	c.fillRect(87, top + height - 1 - meter, 6, meter);
 	if (in.motionAvailable) {
-		c.circle(108, top + 8, 8);
-		int dx = static_cast<int>((in.get(ModSource::TiltX) - 0.5f) * 14.0f);
-		int dy = static_cast<int>((in.get(ModSource::TiltY) - 0.5f) * 14.0f);
-		c.fillCircle(108 + dx, top + 8 + dy, 2);
+		c.circle(113, top + 15, 14);
+		int dx = static_cast<int>((in.get(ModSource::TiltX) - 0.5f) * 22.0f);
+		int dy = static_cast<int>((in.get(ModSource::TiltY) - 0.5f) * 22.0f);
+		c.fillCircle(113 + dx, top + 15 + dy, 3);
 	}
 
-	bool lock = host.panelSettings().lockHome;
+	// Holding the knob to open the menu: a bar fills up instead.
 	bool holding = holdStartMs_ != 0 && !holdUsed_;
-	if (lock && holding) {
+	if (host.panelSettings().lockHome && holding) {
 		float held = static_cast<float>(nowMs - holdStartMs_) / static_cast<float>(kHoldToOpenMs);
-		c.bar(0, 57, MonoCanvas::kWidth, 7, held);
-		return;
+		c.fillRect(0, top - 2, kW, MonoCanvas::kHeight - top + 2, false);
+		c.text(0, top + 8, "Menu", true, kBig);
+		c.bar(52, top + 8, kW - 52, 14, held);
 	}
-	renderFooter(c, nowMs, lock ? "hold knob: menu" : "push: menu");
 }
 
-void PanelMenu::renderList(MonoCanvas & c, PanelHost & host) const {
+void PanelMenu::renderList(MonoCanvas & c, uint64_t nowMs, PanelHost & host) const {
 	std::vector<Item> list = items(host);
-	renderTitle(c, title(host));
 	int count = static_cast<int>(list.size());
-	int first = std::clamp(cursor_ - kVisibleRows / 2, 0, std::max(0, count - kVisibleRows));
-	for (int row = 0; row < kVisibleRows && first + row < count; ++row) {
+	title(c, title(host), nowMs, count > kRows && screen_ == Screen::Status
+			? std::to_string(cursor_ + 1) + "/" + std::to_string(count) : "");
+	int first = std::clamp(cursor_ - 1, 0, std::max(0, count - kRows));
+	for (int row = 0; row < kRows && first + row < count; ++row) {
 		const Item & item = list[first + row];
-		int y = (row + 1) * MonoCanvas::kLineHeight;
-		int valueColumns = static_cast<int>(item.value.size());
-		int labelColumns = MonoCanvas::kColumns - (valueColumns > 0 ? valueColumns + 1 : 0);
-		c.text(0, y, fitText(item.label, labelColumns));
-		if (valueColumns > 0) c.text(MonoCanvas::kWidth - MonoCanvas::textWidth(item.value) + 1, y, item.value);
-		if (first + row == cursor_) c.invertRect(0, y, MonoCanvas::kWidth, MonoCanvas::kLineHeight);
+		bool selected = first + row == cursor_;
+		int y = (row + 1) * kLine;
+		int valueWidth = item.value.empty() ? 0 : bigWidth(item.value);
+		int labelWidth = kW - kTextLeft - (valueWidth > 0 ? valueWidth + 4 : 0);
+		if (item.mark) c.fillRect(0, y + 2, 2, kLine - 4);
+		bigText(c, kTextLeft, y + 1, labelWidth, item.label, true, selected, nowMs);
+		if (valueWidth > 0) c.text(kW - valueWidth + kBig, y + 1, item.value, true, kBig);
+		if (selected) c.invertRect(0, y, kW, kLine);
 	}
 }
 
-void PanelMenu::renderEdit(MonoCanvas & c) const {
-	renderTitle(c, edit_.title);
+void PanelMenu::renderEdit(MonoCanvas & c, uint64_t nowMs) const {
+	title(c, edit_.title, nowMs);
 	int count = static_cast<int>(edit_.labels.size());
 	std::string value = count > 0 ? edit_.labels[edit_.index] : "";
-	int width = MonoCanvas::textWidth(value, 2);
-	c.text((MonoCanvas::kWidth - width) / 2, 18, value, true, 2);
+	int scale = MonoCanvas::textWidth(value, 3) <= kW ? 3 : kBig;
+	c.text((kW - MonoCanvas::textWidth(value, scale) + scale) / 2, scale == 3 ? 21 : 24, value, true, scale);
 	float position = count > 1 ? static_cast<float>(edit_.index) / static_cast<float>(count - 1) : 0.0f;
-	c.bar(4, 40, MonoCanvas::kWidth - 8, 7, position);
-	c.textLine(7, "push:keep  back:undo");
+	c.bar(2, 50, kW - 4, 12, position);
 }
 
 void PanelMenu::renderBalls(MonoCanvas & c, PanelHost & host) const {
-	renderTitle(c, "Balls   raw / zero");
 	const ControlInputs & in = host.controlInputs();
-	RawSensorFrame raw = host.rawSensors();
-	RawSensorFrame zero = host.zeroPoints();
-	for (int i = 0; i < kNumSensors; ++i) {
-		int y = (i + 1) * MonoCanvas::kLineHeight;
-		c.text(0, y, std::to_string(i + 1));
-		c.bar(8, y, 56, 7, in.sensor(i));
-		c.text(68, y, std::to_string(raw[i]) + "/" + std::to_string(zero[i]));
+	if (page_ == 0) {
+		title(c, "Balls", nowMs_, "1/3");
+		constexpr int top = 18, height = 46;
+		for (int i = 0; i < kNumSensors; ++i) {
+			int x = i * 17;
+			c.rect(x, top, 14, height);
+			int fill = static_cast<int>(std::clamp(in.sensor(i), 0.0f, 1.0f) * (height - 2) + 0.5f);
+			c.fillRect(x + 1, top + height - 1 - fill, 12, fill);
+		}
+		int total = static_cast<int>(std::clamp(in.get(ModSource::Total), 0.0f, 1.0f) * (height - 2) + 0.5f);
+		c.rect(106, top, 22, height);
+		c.fillRect(107, top + height - 1 - total, 20, total);
+		return;
 	}
-	c.text(0, 56, "T");
-	c.bar(8, 56, 56, 7, in.get(ModSource::Total));
+	RawSensorFrame values = page_ == 1 ? host.rawSensors() : host.zeroPoints();
+	title(c, page_ == 1 ? "Raw" : "Zero", nowMs_, page_ == 1 ? "2/3" : "3/3");
+	for (int row = 0; row < 3; ++row) bigLine(c, row + 1, pair(values[row * 2], values[row * 2 + 1]), nowMs_, false);
 }
 
 void PanelMenu::renderMotion(MonoCanvas & c, PanelHost & host) const {
-	renderTitle(c, "Motion");
 	if (!host.motionPresent()) {
-		c.textLine(2, "No motion sensor");
-		c.textLine(3, "(I2C off or missing)");
+		title(c, "Motion", nowMs_);
+		bigLine(c, 1, "No motion", nowMs_, false);
+		bigLine(c, 2, "sensor", nowMs_, false);
 		return;
 	}
 	const ControlInputs & in = host.controlInputs();
 	MotionSample m = host.motionSample();
-	// Bubble level.
-	c.circle(19, 35, 17);
-	c.hline(14, 35, 11);
-	c.vline(19, 30, 11);
-	int dx = static_cast<int>((in.get(ModSource::TiltX) - 0.5f) * 30.0f);
-	int dy = static_cast<int>((in.get(ModSource::TiltY) - 0.5f) * 30.0f);
-	c.fillCircle(19 + dx, 35 + dy, 3);
-
-	c.text(42, 9, "shake");
-	c.bar(76, 9, 52, 7, in.get(ModSource::Shake));
-	c.text(42, 18, "spin");
-	c.bar(76, 18, 52, 7, in.get(ModSource::Spin));
-	c.text(42, 27, "twist");
-	c.rect(76, 27, 52, 7);
-	c.vline(101, 27, 7);
-	int twist = static_cast<int>((in.get(ModSource::Twist) - 0.5f) * 48.0f);
-	c.fillRect(twist < 0 ? 101 + twist : 101, 29, std::abs(twist) + 1, 3);
-	// 14 characters fit right of the bubble.
-	char line[48];
-	std::snprintf(line, sizeof(line), "g%+4.0f%+4.0f%+4.0f", m.gx, m.gy, m.gz);
-	c.text(42, 38, fitText(line, 14));
-	std::snprintf(line, sizeof(line), "a%+4.1f%+4.1f%+4.1f", m.x, m.y, m.z);
-	c.text(42, 47, fitText(line, 14));
-	c.textLine(7, in.motionAvailable ? "push: back" : "has gyro is off");
+	char line[32];
+	if (page_ == 1) {
+		title(c, "Gyro", nowMs_, "2/3");
+		const float g[3] = { m.gx, m.gy, m.gz };
+		for (int i = 0; i < 3; ++i) {
+			std::snprintf(line, sizeof(line), "%c %7.0f", "XYZ"[i], g[i]);
+			bigLine(c, i + 1, line, nowMs_, false);
+		}
+		return;
+	}
+	if (page_ == 2) {
+		title(c, "Accel", nowMs_, "3/3");
+		const float a[3] = { m.x, m.y, m.z };
+		for (int i = 0; i < 3; ++i) {
+			std::snprintf(line, sizeof(line), "%c %7.2f", "XYZ"[i], a[i]);
+			bigLine(c, i + 1, line, nowMs_, false);
+		}
+		return;
+	}
+	title(c, "Motion", nowMs_, in.motionAvailable ? "1/3" : "off"); // off: "has gyro" is off
+	// Bubble level on the left, shake / spin / twist on the right.
+	constexpr int cx = 23, cy = 41, r = 22;
+	c.circle(cx, cy, r);
+	c.hline(cx - 5, cy, 11);
+	c.vline(cx, cy - 5, 11);
+	int dx = static_cast<int>((in.get(ModSource::TiltX) - 0.5f) * 36.0f);
+	int dy = static_cast<int>((in.get(ModSource::TiltY) - 0.5f) * 36.0f);
+	c.fillCircle(cx + dx, cy + dy, 3);
+	const char * labels[3] = { "Sh", "Sp", "Tw" };
+	for (int i = 0; i < 3; ++i) {
+		int y = 18 + i * 16;
+		c.text(50, y, labels[i], true, kBig);
+		if (i < 2) {
+			c.bar(76, y + 1, 52, 12, in.get(i == 0 ? ModSource::Shake : ModSource::Spin));
+		} else {
+			c.rect(76, y + 1, 52, 12);
+			c.vline(101, y + 1, 12);
+			int twist = static_cast<int>((in.get(ModSource::Twist) - 0.5f) * 48.0f);
+			c.fillRect(twist < 0 ? 101 + twist : 101, y + 3, std::abs(twist) + 1, 8);
+		}
+	}
 }
 
 void PanelMenu::renderCalibrate(MonoCanvas & c, uint64_t nowMs, PanelHost & host) const {
-	renderTitle(c, calibrateGyroOnly_ ? "Zero gyro" : "Recalibrate");
 	switch (calibrationPhase_) {
 	case CalibrationPhase::Confirm:
+		title(c, calibrateGyroOnly_ ? "Zero gyro" : "Calibrate", nowMs);
 		if (calibrateGyroOnly_) {
-			c.textLine(2, "Keep it still.");
-			c.textLine(3, "(balls may be held)");
+			bigLine(c, 1, "Keep it", nowMs);
+			bigLine(c, 2, "still.", nowMs);
 		} else {
-			c.textLine(2, "Let go of the balls");
-			c.textLine(3, "and keep it still.");
+			bigLine(c, 1, "Hands off,", nowMs);
+			bigLine(c, 2, "keep still", nowMs);
 		}
-		c.textLine(5, "Push: start");
-		c.textLine(7, "back: cancel");
+		bigLine(c, 3, "Push: go", nowMs);
 		break;
 	case CalibrationPhase::Countdown: {
+		title(c, "Hands off", nowMs);
 		uint64_t length = calibrateGyroOnly_ ? kGyroCountdownMs : kCountdownMs;
 		uint64_t left = length - std::min(length, nowMs - phaseStartMs_);
 		std::string digit = std::to_string((left + 999) / 1000);
-		c.textLine(1, "Hands off...");
-		c.text((MonoCanvas::kWidth - MonoCanvas::textWidth(digit, 3)) / 2, 24, digit, true, 3);
-		c.textLine(7, "back: cancel");
+		c.text((kW - MonoCanvas::textWidth(digit, 5) + 5) / 2, 24, digit, true, 5);
 		break;
 	}
 	case CalibrationPhase::Measuring:
-		c.textLine(3, "Measuring...");
+		title(c, calibrateGyroOnly_ ? "Zero gyro" : "Calibrate", nowMs);
+		bigLine(c, 2, "Measuring", nowMs);
 		break;
 	case CalibrationPhase::Done: {
 		if (calibrateGyroOnly_) {
-			c.textLine(3, "Done.");
+			title(c, "Zero gyro", nowMs);
+			bigLine(c, 2, "Done", nowMs);
 			break;
 		}
-		c.textLine(2, "Done. Ball zeros:");
+		title(c, "Done: zero", nowMs);
 		RawSensorFrame zero = host.zeroPoints();
-		c.textLine(4, std::to_string(zero[0]) + " " + std::to_string(zero[1]) + " " + std::to_string(zero[2]));
-		c.textLine(5, std::to_string(zero[3]) + " " + std::to_string(zero[4]) + " " + std::to_string(zero[5]));
+		for (int row = 0; row < 3; ++row) bigLine(c, row + 1, pair(zero[row * 2], zero[row * 2 + 1]), nowMs, false);
 		break;
 	}
-	}
-}
-
-void PanelMenu::renderStatus(MonoCanvas & c, PanelHost & host) const {
-	renderTitle(c, "Status");
-	std::vector<std::string> lines = host.statusLines();
-	for (int row = 0; row < kVisibleRows && scroll_ + row < static_cast<int>(lines.size()); ++row) {
-		c.textLine(row + 1, lines[scroll_ + row]);
 	}
 }
 
 void PanelMenu::renderShutDown(MonoCanvas & c, uint64_t nowMs) const {
-	renderTitle(c, "Shut down");
-	c.textLine(2, "Hold the knob down");
-	c.textLine(3, "for 2 seconds.");
+	title(c, "Shut down", nowMs);
+	bigLine(c, 1, "Hold knob", nowMs);
+	bigLine(c, 2, "for 2 s", nowMs);
 	float held = (holdStartMs_ != 0 && !holdUsed_)
 		? static_cast<float>(nowMs - holdStartMs_) / static_cast<float>(kHoldToShutDownMs)
 		: 0.0f;
-	c.bar(4, 38, MonoCanvas::kWidth - 8, 7, held);
-	renderFooter(c, nowMs, "turn/back: cancel");
+	c.bar(2, 50, kW - 4, 12, held);
 }
 
 } // namespace gm

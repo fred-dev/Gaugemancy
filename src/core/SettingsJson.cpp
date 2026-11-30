@@ -163,6 +163,7 @@ Json toJson(const PresetSettings & preset) {
 	Json j;
 	j["version"] = kSettingsVersion;
 	j["name"] = preset.name;
+	j["playMode"] = playModeId(preset.playMode);
 	j["playheadSpeed"] = preset.playheadSpeed;
 	Json slots = Json::array();
 	for (const SlotSettings & slot : preset.slots) {
@@ -170,6 +171,12 @@ Json toJson(const PresetSettings & preset) {
 	}
 	j["slots"] = slots;
 	j["master"] = { { "gain", preset.masterGain }, { "effects", toJson(preset.masterEffects) } };
+	// A preset without narration keeps the file short.
+	if (preset.narration.enabled || !preset.narration.file.empty()) {
+		j["narration"] = toJson(preset.narration);
+	} else {
+		j["narration"] = { { "enabled", false } };
+	}
 	return j;
 }
 
@@ -189,16 +196,14 @@ Json toJson(const NarrationSettings & n) {
 	return j;
 }
 
-Json toJson(const ProfileSettings & p) {
+Json toJson(const DeviceSettings & p) {
 	Json j;
 	j["version"] = kSettingsVersion;
 	j["name"] = p.name;
 	j["logLevel"] = p.logLevel;
-	j["playMode"] = playModeId(p.playMode);
 	j["controlRateHz"] = p.controlRateHz;
 	j["presetSwitchMinIntervalMs"] = p.presetSwitchMinIntervalMs;
 	j["presetFadeMs"] = p.presetFadeMs;
-	j["presets"] = p.presetFiles;
 
 	j["sensors"] = {
 		{ "maxRaw", p.sensors.maxRaw },
@@ -288,21 +293,13 @@ Json toJson(const ProfileSettings & p) {
 		{ "controlPort", p.osc.controlPort },
 		{ "telemetryRateHz", p.osc.telemetryRateHz },
 	};
-	j["narration"] = toJson(p.narration);
 	return j;
 }
 
-Json toJson(const ProfileState & state) {
+Json toJson(const DeviceState & state) {
 	Json j;
 	j["version"] = kSettingsVersion;
 	j["lastPreset"] = state.lastPreset;
-	return j;
-}
-
-Json toJson(const RootSettings & root) {
-	Json j;
-	j["version"] = kSettingsVersion;
-	j["activeProfile"] = root.activeProfile;
 	return j;
 }
 
@@ -439,6 +436,9 @@ PresetSettings presetFromJson(const Json & json, Warnings & warnings) {
 	PresetSettings preset;
 	Reader r(json, "", warnings);
 	r.read("name", preset.name);
+	std::string playMode;
+	r.read("playMode", playMode);
+	if (!playMode.empty()) preset.playMode = playModeFromId(playMode);
 	r.read("playheadSpeed", preset.playheadSpeed, 0.0f, 10.0f);
 	const Json & slots = r.raw("slots");
 	if (slots.is_array()) {
@@ -454,6 +454,9 @@ PresetSettings presetFromJson(const Json & json, Warnings & warnings) {
 	Reader master(r.raw("master"), "master", warnings);
 	master.read("gain", preset.masterGain, 0.0f, 4.0f);
 	preset.masterEffects = effectChainFromJson(master.raw("effects"), "master.effects", warnings);
+	if (r.has("narration")) {
+		preset.narration = narrationFromJson(r.raw("narration"), "narration", warnings);
+	}
 	return preset;
 }
 
@@ -476,29 +479,14 @@ NarrationSettings narrationFromJson(const Json & json, const std::string & path,
 	return n;
 }
 
-ProfileSettings profileFromJson(const Json & json, Warnings & warnings) {
-	ProfileSettings p;
+DeviceSettings deviceFromJson(const Json & json, Warnings & warnings) {
+	DeviceSettings p;
 	Reader r(json, "", warnings);
 	r.read("name", p.name);
 	r.read("logLevel", p.logLevel);
-	std::string playMode;
-	r.read("playMode", playMode);
-	if (!playMode.empty()) p.playMode = playModeFromId(playMode);
 	r.read("controlRateHz", p.controlRateHz, 10, 1000);
 	r.read("presetSwitchMinIntervalMs", p.presetSwitchMinIntervalMs, 0, 60000);
 	r.read("presetFadeMs", p.presetFadeMs, 0, 10000);
-
-	const Json & presets = r.raw("presets");
-	if (presets.is_array()) {
-		p.presetFiles.clear();
-		for (const Json & file : presets) {
-			if (file.is_string()) p.presetFiles.push_back(file.get<std::string>());
-		}
-		if (p.presetFiles.empty()) {
-			warnings.push_back("presets: list is empty, using presets/preset_1.json");
-			p.presetFiles.push_back("presets/preset_1.json");
-		}
-	}
 
 	Reader s(r.raw("sensors"), "sensors", warnings);
 	s.read("maxRaw", p.sensors.maxRaw, 1, 1023);
@@ -598,25 +586,14 @@ ProfileSettings profileFromJson(const Json & json, Warnings & warnings) {
 	o.read("control", p.osc.control);
 	o.read("controlPort", p.osc.controlPort, 1, 65535);
 	o.read("telemetryRateHz", p.osc.telemetryRateHz, 1, 200);
-
-	if (r.has("narration")) {
-		p.narration = narrationFromJson(r.raw("narration"), "narration", warnings);
-	}
 	return p;
 }
 
-ProfileState stateFromJson(const Json & json, Warnings & warnings) {
-	ProfileState state;
+DeviceState stateFromJson(const Json & json, Warnings & warnings) {
+	DeviceState state;
 	Reader r(json, "state", warnings);
-	r.read("lastPreset", state.lastPreset, 0, 10000);
+	if (r.raw("lastPreset").is_string()) r.read("lastPreset", state.lastPreset);
 	return state;
-}
-
-RootSettings rootFromJson(const Json & json, Warnings & warnings) {
-	RootSettings root;
-	Reader r(json, "", warnings);
-	r.read("activeProfile", root.activeProfile);
-	return root;
 }
 
 } // namespace gm

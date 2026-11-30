@@ -34,7 +34,9 @@ void onSignal(int) {
 std::string defaultDataRoot() {
 	// The instrument reads a USB stick mounted at /media/Data (see docs/RaspberryPi.md).
 	std::error_code ec;
-	if (std::filesystem::exists("/media/Data/gaugemancy.json", ec)) {
+	// device.json (or the older gaugemancy.json, which says it needs converting).
+	if (std::filesystem::exists("/media/Data/device.json", ec) || std::filesystem::exists("/media/Data/presets", ec)
+		|| std::filesystem::exists("/media/Data/gaugemancy.json", ec)) {
 		return "/media/Data";
 	}
 	return ofToDataPath("", true);

@@ -1,0 +1,860 @@
+{
+  "version": 1,
+  "name": "Chandra preset 1",
+  "playMode": "accumulated",
+  "playheadSpeed": 0.0042,
+  "slots": [
+    {
+      "enabled": true,
+      "file": "Chandra/CHDevice1Preset1.wav",
+      "window": "rectangular",
+      "gate": "auto",
+      "voices": 8,
+      "grain": {
+        "length": {
+          "value": 584.956,
+          "min": 604.949,
+          "max": 269.337,
+          "source": "sensor1"
+        },
+        "density": {
+          "value": 0.44898,
+          "min": 0.403061,
+          "max": 0.545408,
+          "source": "sensor2"
+        },
+        "distanceJitter": {
+          "value": 53.0084,
+          "min": 51.0204,
+          "max": 158.163,
+          "source": "sensor3"
+        },
+        "pitchJitter": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "source": "none"
+        },
+        "pitch": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 6.0,
+          "source": "sensor6"
+        },
+        "spread": {
+          "value": 0.00217734,
+          "min": 0.0,
+          "max": 0.117347,
+          "source": "sensor5"
+        },
+        "volume": {
+          "value": 0.9,
+          "min": 0.7,
+          "max": 1.0,
+          "source": "none"
+        },
+        "position": {
+          "value": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "direction": {
+          "value": 0.0,
+          "min": -1.0,
+          "max": 1.0,
+          "source": "none"
+        }
+      },
+      "effects": [
+        {
+          "type": "filter",
+          "enabled": true,
+          "params": {
+            "cutoff": {
+              "value": 12245.0,
+              "min": 12245.0,
+              "max": 16790.0,
+              "source": "sensor6"
+            },
+            "resonance": {
+              "value": 0.0895249,
+              "min": 0.0,
+              "max": 1.0,
+              "source": "none"
+            }
+          }
+        },
+        {
+          "type": "delay",
+          "enabled": true,
+          "params": {
+            "mix": {
+              "value": 0.122449,
+              "min": 0.122449,
+              "max": 0.316327,
+              "source": "sensor3"
+            },
+            "time": {
+              "value": 346.014,
+              "min": 1.0,
+              "max": 400.0,
+              "source": "none"
+            },
+            "feedback": {
+              "value": 0.160953,
+              "min": 0.0,
+              "max": 0.95,
+              "source": "none"
+            },
+            "damping": {
+              "value": 0.0,
+              "min": 0.0,
+              "max": 1.0,
+              "source": "none"
+            }
+          }
+        },
+        {
+          "type": "reverb",
+          "enabled": true,
+          "params": {
+            "mix": {
+              "value": 0.497688,
+              "min": 0.497688,
+              "max": 0.793607,
+              "source": "sensor6"
+            },
+            "time": {
+              "value": 3.16327,
+              "min": 0.1,
+              "max": 20.0,
+              "source": "none"
+            },
+            "density": {
+              "value": 0.418367,
+              "min": 0.0,
+              "max": 1.0,
+              "source": "none"
+            },
+            "damping": {
+              "value": 0.0,
+              "min": 0.0,
+              "max": 1.0,
+              "source": "none"
+            },
+            "hiCut": {
+              "value": 200.0,
+              "min": 200.0,
+              "max": 20000.0,
+              "source": "none"
+            },
+            "modFreq": {
+              "value": 0.0,
+              "min": 0.0,
+              "max": 20.0,
+              "source": "none"
+            },
+            "modAmount": {
+              "value": 0.0,
+              "min": 0.0,
+              "max": 1.0,
+              "source": "none"
+            }
+          }
+        },
+        {
+          "type": "compressor",
+          "enabled": true,
+          "params": {
+            "gain": {
+              "value": 2.0,
+              "min": 0.0,
+              "max": 10.0,
+              "source": "none"
+            },
+            "threshold": {
+              "value": 0.0,
+              "min": -50.0,
+              "max": 0.0,
+              "source": "none"
+            },
+            "ratio": {
+              "value": 10.0,
+              "min": 1.0,
+              "max": 40.0,
+              "source": "none"
+            },
+            "attack": {
+              "value": 10.0,
+              "min": 1.0,
+              "max": 60.0,
+              "source": "none"
+            },
+            "release": {
+              "value": 50.0,
+              "min": 10.0,
+              "max": 250.0,
+              "source": "none"
+            },
+            "knee": {
+              "value": 1.0,
+              "min": 0.0,
+              "max": 10.0,
+              "source": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "enabled": false,
+      "file": "Chandra/CHDevice1Preset2.wav",
+      "window": "hann",
+      "gate": "auto",
+      "voices": 8,
+      "grain": {
+        "length": {
+          "value": 500.0,
+          "min": 10.0,
+          "max": 3000.0,
+          "source": "none"
+        },
+        "density": {
+          "value": 0.9,
+          "min": 0.1,
+          "max": 1.0,
+          "source": "none"
+        },
+        "distanceJitter": {
+          "value": 20.0,
+          "min": 0.0,
+          "max": 1000.0,
+          "source": "none"
+        },
+        "pitchJitter": {
+          "value": 0.0,
+          "min": -200.0,
+          "max": 200.0,
+          "source": "none"
+        },
+        "pitch": {
+          "value": 0.0,
+          "min": -20.0,
+          "max": 20.0,
+          "source": "none"
+        },
+        "spread": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "volume": {
+          "value": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "position": {
+          "value": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "direction": {
+          "value": 1.0,
+          "min": -1.0,
+          "max": 1.0,
+          "source": "none"
+        }
+      },
+      "effects": [
+        {
+          "type": "compressor",
+          "enabled": true,
+          "params": {
+            "gain": {
+              "value": 1.0,
+              "min": 0.0,
+              "max": 10.0,
+              "source": "none"
+            },
+            "threshold": {
+              "value": 0.0,
+              "min": -50.0,
+              "max": 0.0,
+              "source": "none"
+            },
+            "ratio": {
+              "value": 10.0,
+              "min": 1.0,
+              "max": 40.0,
+              "source": "none"
+            },
+            "attack": {
+              "value": 10.0,
+              "min": 1.0,
+              "max": 60.0,
+              "source": "none"
+            },
+            "release": {
+              "value": 50.0,
+              "min": 10.0,
+              "max": 250.0,
+              "source": "none"
+            },
+            "knee": {
+              "value": 1.0,
+              "min": 0.0,
+              "max": 10.0,
+              "source": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "enabled": false,
+      "file": "Chandra/CLDevice4Preset1.wav",
+      "window": "hann",
+      "gate": "auto",
+      "voices": 8,
+      "grain": {
+        "length": {
+          "value": 500.0,
+          "min": 10.0,
+          "max": 3000.0,
+          "source": "none"
+        },
+        "density": {
+          "value": 0.9,
+          "min": 0.1,
+          "max": 1.0,
+          "source": "none"
+        },
+        "distanceJitter": {
+          "value": 20.0,
+          "min": 0.0,
+          "max": 1000.0,
+          "source": "none"
+        },
+        "pitchJitter": {
+          "value": 0.0,
+          "min": -200.0,
+          "max": 200.0,
+          "source": "none"
+        },
+        "pitch": {
+          "value": 0.0,
+          "min": -20.0,
+          "max": 20.0,
+          "source": "none"
+        },
+        "spread": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "volume": {
+          "value": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "position": {
+          "value": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "direction": {
+          "value": 1.0,
+          "min": -1.0,
+          "max": 1.0,
+          "source": "none"
+        }
+      },
+      "effects": [
+        {
+          "type": "compressor",
+          "enabled": true,
+          "params": {
+            "gain": {
+              "value": 1.0,
+              "min": 0.0,
+              "max": 10.0,
+              "source": "none"
+            },
+            "threshold": {
+              "value": 0.0,
+              "min": -50.0,
+              "max": 0.0,
+              "source": "none"
+            },
+            "ratio": {
+              "value": 10.0,
+              "min": 1.0,
+              "max": 40.0,
+              "source": "none"
+            },
+            "attack": {
+              "value": 10.0,
+              "min": 1.0,
+              "max": 60.0,
+              "source": "none"
+            },
+            "release": {
+              "value": 50.0,
+              "min": 10.0,
+              "max": 250.0,
+              "source": "none"
+            },
+            "knee": {
+              "value": 1.0,
+              "min": 0.0,
+              "max": 10.0,
+              "source": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "enabled": false,
+      "file": "Chandra/CLDevice4Preset2.wav",
+      "window": "hann",
+      "gate": "auto",
+      "voices": 8,
+      "grain": {
+        "length": {
+          "value": 500.0,
+          "min": 10.0,
+          "max": 3000.0,
+          "source": "none"
+        },
+        "density": {
+          "value": 0.9,
+          "min": 0.1,
+          "max": 1.0,
+          "source": "none"
+        },
+        "distanceJitter": {
+          "value": 20.0,
+          "min": 0.0,
+          "max": 1000.0,
+          "source": "none"
+        },
+        "pitchJitter": {
+          "value": 0.0,
+          "min": -200.0,
+          "max": 200.0,
+          "source": "none"
+        },
+        "pitch": {
+          "value": 0.0,
+          "min": -20.0,
+          "max": 20.0,
+          "source": "none"
+        },
+        "spread": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "volume": {
+          "value": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "position": {
+          "value": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "direction": {
+          "value": 1.0,
+          "min": -1.0,
+          "max": 1.0,
+          "source": "none"
+        }
+      },
+      "effects": [
+        {
+          "type": "compressor",
+          "enabled": true,
+          "params": {
+            "gain": {
+              "value": 1.0,
+              "min": 0.0,
+              "max": 10.0,
+              "source": "none"
+            },
+            "threshold": {
+              "value": 0.0,
+              "min": -50.0,
+              "max": 0.0,
+              "source": "none"
+            },
+            "ratio": {
+              "value": 10.0,
+              "min": 1.0,
+              "max": 40.0,
+              "source": "none"
+            },
+            "attack": {
+              "value": 10.0,
+              "min": 1.0,
+              "max": 60.0,
+              "source": "none"
+            },
+            "release": {
+              "value": 50.0,
+              "min": 10.0,
+              "max": 250.0,
+              "source": "none"
+            },
+            "knee": {
+              "value": 1.0,
+              "min": 0.0,
+              "max": 10.0,
+              "source": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "enabled": false,
+      "file": "Chandra/EDevice3Preset1.wav",
+      "window": "hann",
+      "gate": "auto",
+      "voices": 8,
+      "grain": {
+        "length": {
+          "value": 500.0,
+          "min": 10.0,
+          "max": 3000.0,
+          "source": "none"
+        },
+        "density": {
+          "value": 0.9,
+          "min": 0.1,
+          "max": 1.0,
+          "source": "none"
+        },
+        "distanceJitter": {
+          "value": 20.0,
+          "min": 0.0,
+          "max": 1000.0,
+          "source": "none"
+        },
+        "pitchJitter": {
+          "value": 0.0,
+          "min": -200.0,
+          "max": 200.0,
+          "source": "none"
+        },
+        "pitch": {
+          "value": 0.0,
+          "min": -20.0,
+          "max": 20.0,
+          "source": "none"
+        },
+        "spread": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "volume": {
+          "value": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "position": {
+          "value": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "direction": {
+          "value": 1.0,
+          "min": -1.0,
+          "max": 1.0,
+          "source": "none"
+        }
+      },
+      "effects": [
+        {
+          "type": "compressor",
+          "enabled": true,
+          "params": {
+            "gain": {
+              "value": 1.0,
+              "min": 0.0,
+              "max": 10.0,
+              "source": "none"
+            },
+            "threshold": {
+              "value": 0.0,
+              "min": -50.0,
+              "max": 0.0,
+              "source": "none"
+            },
+            "ratio": {
+              "value": 10.0,
+              "min": 1.0,
+              "max": 40.0,
+              "source": "none"
+            },
+            "attack": {
+              "value": 10.0,
+              "min": 1.0,
+              "max": 60.0,
+              "source": "none"
+            },
+            "release": {
+              "value": 50.0,
+              "min": 10.0,
+              "max": 250.0,
+              "source": "none"
+            },
+            "knee": {
+              "value": 1.0,
+              "min": 0.0,
+              "max": 10.0,
+              "source": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "enabled": false,
+      "file": "Chandra/EDevice3Preset2.wav",
+      "window": "hann",
+      "gate": "auto",
+      "voices": 8,
+      "grain": {
+        "length": {
+          "value": 500.0,
+          "min": 10.0,
+          "max": 3000.0,
+          "source": "none"
+        },
+        "density": {
+          "value": 0.9,
+          "min": 0.1,
+          "max": 1.0,
+          "source": "none"
+        },
+        "distanceJitter": {
+          "value": 20.0,
+          "min": 0.0,
+          "max": 1000.0,
+          "source": "none"
+        },
+        "pitchJitter": {
+          "value": 0.0,
+          "min": -200.0,
+          "max": 200.0,
+          "source": "none"
+        },
+        "pitch": {
+          "value": 0.0,
+          "min": -20.0,
+          "max": 20.0,
+          "source": "none"
+        },
+        "spread": {
+          "value": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "volume": {
+          "value": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "position": {
+          "value": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "source": "none"
+        },
+        "direction": {
+          "value": 1.0,
+          "min": -1.0,
+          "max": 1.0,
+          "source": "none"
+        }
+      },
+      "effects": [
+        {
+          "type": "compressor",
+          "enabled": true,
+          "params": {
+            "gain": {
+              "value": 1.0,
+              "min": 0.0,
+              "max": 10.0,
+              "source": "none"
+            },
+            "threshold": {
+              "value": 0.0,
+              "min": -50.0,
+              "max": 0.0,
+              "source": "none"
+            },
+            "ratio": {
+              "value": 10.0,
+              "min": 1.0,
+              "max": 40.0,
+              "source": "none"
+            },
+            "attack": {
+              "value": 10.0,
+              "min": 1.0,
+              "max": 60.0,
+              "source": "none"
+            },
+            "release": {
+              "value": 50.0,
+              "min": 10.0,
+              "max": 250.0,
+              "source": "none"
+            },
+            "knee": {
+              "value": 1.0,
+              "min": 0.0,
+              "max": 10.0,
+              "source": "none"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "master": {
+    "gain": 1.0,
+    "effects": []
+  },
+  "narration": {
+    "enabled": true,
+    "file": "Chandra/narrationcha1_Loud_Cleaned.wav",
+    "volume": 0.9,
+    "startWithSensor": true,
+    "autoStartDelayMs": 5000,
+    "glitchThreshold": 0.04,
+    "glitchStrand": 0.016,
+    "window": "hann",
+    "grain": {
+      "length": {
+        "value": 1628.6,
+        "min": 10.0,
+        "max": 3000.0,
+        "source": "none"
+      },
+      "density": {
+        "value": 1.0,
+        "min": 0.1,
+        "max": 1.0,
+        "source": "none"
+      },
+      "distanceJitter": {
+        "value": 80.0,
+        "min": 0.0,
+        "max": 1000.0,
+        "source": "none"
+      },
+      "pitchJitter": {
+        "value": 0.0,
+        "min": -200.0,
+        "max": 200.0,
+        "source": "none"
+      },
+      "pitch": {
+        "value": 0.0,
+        "min": -20.0,
+        "max": 20.0,
+        "source": "none"
+      },
+      "spread": {
+        "value": 0.0,
+        "min": 0.0,
+        "max": 1.0,
+        "source": "none"
+      },
+      "volume": {
+        "value": 0.5,
+        "min": 0.0,
+        "max": 1.0,
+        "source": "none"
+      },
+      "position": {
+        "value": 0.5,
+        "min": 0.0,
+        "max": 1.0,
+        "source": "none"
+      },
+      "direction": {
+        "value": 1.0,
+        "min": -1.0,
+        "max": 1.0,
+        "source": "none"
+      }
+    },
+    "effects": [
+      {
+        "type": "compressor",
+        "enabled": true,
+        "params": {
+          "gain": {
+            "value": 1.0,
+            "min": 0.0,
+            "max": 10.0,
+            "source": "none"
+          },
+          "threshold": {
+            "value": 0.0,
+            "min": -50.0,
+            "max": 0.0,
+            "source": "none"
+          },
+          "ratio": {
+            "value": 4.0,
+            "min": 1.0,
+            "max": 40.0,
+            "source": "none"
+          },
+          "attack": {
+            "value": 10.0,
+            "min": 1.0,
+            "max": 60.0,
+            "source": "none"
+          },
+          "release": {
+            "value": 50.0,
+            "min": 10.0,
+            "max": 250.0,
+            "source": "none"
+          },
+          "knee": {
+            "value": 0.0,
+            "min": 0.0,
+            "max": 10.0,
+            "source": "none"
+          }
+        }
+      }
+    ]
+  }
+}

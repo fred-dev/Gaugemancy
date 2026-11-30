@@ -51,10 +51,10 @@ sudo reboot                  # groups and the I2C speed apply after a reboot
 cd ~/openFrameworks/apps/myApps/Gaugemancy
 make -j4 Release
 make -C tests                          # unit tests
-python3 tools/make_test_data.py        # Demo profiles, test audio, recordings
+python3 tools/make_test_data.py        # Demo presets, test audio, recordings
 bin/Gaugemancy --selftest              # GPIO, ADC, I2C screen/knob/motion sensor, files, audio
-bin/Gaugemancy --benchmark 20          # CPU per preset of the active profile
-bin/Gaugemancy --profile Demo --benchmark 20
+bin/Gaugemancy --benchmark 20 --folder main   # CPU per preset of the main folder
+bin/Gaugemancy --benchmark 20 --folder Demo   # one folder
 ```
 
 `--selftest` blinks the LEDs, reads every sensor for half a second (squeeze the
@@ -71,30 +71,50 @@ The ADC and button can also be checked without the app:
 
 ## 4. Settings on a USB stick
 
-The instrument reads `/media/Data/gaugemancy.json` if it exists, otherwise the
-app's `bin/data`. To use a stick labelled `DATA`, add to `/etc/fstab`:
+The instrument reads `/media/Data` when it holds a `device.json` or a
+`presets/` folder, otherwise the app's `bin/data`. To use a stick labelled `DATA`, add to `/etc/fstab`:
 
 ```
 LABEL=DATA  /media/Data  vfat  defaults,nofail,uid=1000,gid=1000,umask=022  0  0
 ```
 
 then `sudo mkdir -p /media/Data && sudo mount -a`. Copy the `bin/data` folder
-contents (gaugemancy.json, the performer folders with `audio/`) onto the stick.
-Old XML settings convert with `python3 tools/convert_xml_settings.py /media/Data`.
+contents onto the stick:
+
+```
+device.json      this instrument (audio device, volume, sensors, button, screen, OSC)
+state.json       the preset playing last
+presets/         presets: the main folder, plus one level of folders (Emi/, Fred/...)
+audio/           the samples (audio/Emi/... for a folder's own samples)
+```
+
+A stick from before 2026-11-30 (one folder per performer with a
+`profile.json`) is converted by `scripts/pi/install.sh` and
+`scripts/pi/update_to_fable.sh`, or by hand:
+`python3 tools/migrate_to_device.py --data /media/Data --dry-run`, then without
+`--dry-run`. device.json comes from the active profile (`--device <name>` to
+choose), the `fable` presets go in the main folder, every other performer
+becomes a folder, every performer's device settings are kept as
+`devices/<Performer>.json`, and the old files move to `_old_profiles/`
+(nothing is deleted). It then checks every converted preset against its
+original (same settings, every sample found); `--check` runs that check again
+on a converted stick. A unit that should play as one performer's instrument:
+`cp /media/Data/devices/Emi.json /media/Data/device.json` (set
+`hardware.i2c.enabled` again if it has the screen). Old XML settings convert with `tools/convert_xml_settings.py` first.
 
 ## 5. Audio device
 
 Trixie routes audio through PipeWire. Run `bin/Gaugemancy --list-audio` and put
-part of the device name in `profile.json` (`"audio": {"deviceName": "USB"}`):
+part of the device name in `device.json` (`"audio": {"deviceName": "USB"}`):
 names survive reboots and replugging, numeric ids do not. For the lowest
 latency on a dedicated USB interface, `"api": "alsa"` with the `hw:` device
 bypasses PipeWire (the device is then exclusive to Gaugemancy).
 
-**Two devices, one file.** `profile.json`'s `audio` block is used as-is on a
+**Two devices, one file.** `device.json`'s `audio` block is used as-is on a
 laptop. A separate `audio.pi` block (`enabled`, `api`, `deviceName`,
 `deviceId`) overrides it instead whenever the binary is actually running on
 Pi hardware (`Instrument::hardwareExpected()` - Linux + arm/aarch64), so the
-same profile file needs no editing when copied between a laptop and the
+same device.json needs no editing when copied between a laptop and the
 instrument's USB sound card. Set it either by hand or from the programming
 GUI's "Audio device on the Pi" panel:
 
@@ -144,7 +164,7 @@ read it top to bottom - it covers everything below in one pass:
   channel stuck at 0 reads as disconnected; stuck near 1023 as
   saturated/shorted; a resting value above `sensors.maxRaw` or noisy at
   rest are both flagged too.
-- **I2C (screen, knob, motion sensor)**: only when the profile's
+- **I2C (screen, knob, motion sensor)**: only when device.json's
   `hardware.i2c.enabled` is on (otherwise it says so and opens nothing).
   Scans every address 0x03-0x77, then checks each part: the screen shows
   "SELF-TEST", the knob board must report firmware 7870 (5690 = Adafruit's
@@ -155,10 +175,10 @@ read it top to bottom - it covers everything below in one pass:
   motion sensor" below.
 - **Audio output devices**: run `--list-audio` separately to get the exact
   name of the instrument's USB sound card, then see "Two devices, one file"
-  above to set `audio.pi.deviceName` so this profile keeps working when
+  above to set `audio.pi.deviceName` so this device.json keeps working when
   copied back to a laptop.
 
-## Hardware wiring (BCM numbering, configurable in profile.json `hardware`)
+## Hardware wiring (BCM numbering, configurable in device.json `hardware`)
 
 | Part | Connection |
 |---|---|
@@ -183,7 +203,7 @@ assumption the original pre-refactor app made).
 
 | Action | Effect |
 |---|---|
-| double click | narration: skip to the instrument; otherwise next preset |
+| double click | narration: skip to the instrument; otherwise the next preset in the same folder |
 | triple click | toggle the speaker (relay pulse) |
 | hold 3 s | recalibrate: balls at rest and "level" (keep still) |
 | hold 6 s | quit (if `hardware.longPressQuits`), and power off if `shutdownOnQuit` |
@@ -193,8 +213,8 @@ needs the passwordless sudo grant `scripts/pi/install.sh` sets up in
 `/etc/sudoers.d/gaugemancy-poweroff` - see `docs/RaspberryPi3BPlus.md` if
 it's not working after moving to a new SD card or user account.
 
-LEDs: preset 1 blue, 2 blue+red, 3 blue blinking, 4 blue+red blinking;
-narration red.
+LEDs follow the preset's place in its folder: 1st blue, 2nd blue+red, 3rd
+red, then again from blue; narration red.
 
 ## I2C screen, knob and motion sensor
 
@@ -231,25 +251,27 @@ Check by hand (service stopped): `/usr/sbin/i2cdetect -y 1` should show
 ### Using the screen
 
 The knob does everything: **turn** to move, **push** to choose. Every list
-starts with `< Back`; BACK and CONFIRM are only shortcuts.
+starts with `< Back`; BACK and CONFIRM are only shortcuts. Everything is in
+large type (10 characters a line, 4 lines); a name too long for its line
+slides sideways on the selected row.
 
 | Where | What |
 |---|---|
-| Home | preset number and name, mode, device and preset volume, the six balls, output level, tilt. The knob is **locked** here: turning does nothing. **Hold the knob for 1 s** to open the menu (Display > Lock home turns this off). |
-| Presets | every preset by name, `*` = playing. Push one to crossfade to it. |
-| Volume | Device volume (`audio.masterGain`) and This preset (`master.gain`) in dB, heard at once. **Kept only after Save settings** (a `*` shows unsaved changes). |
-| Sensors | Balls (live raw and zero values), Motion (tilt bubble, shake, spin, twist, gyro and accel numbers), Recalibrate (3 s count-down, then balls, level and gyro offset), Zero gyro |
+| Home | the preset's name; its place in its folder (`2/4`) and the device volume, or the narration state; the six balls, output level, tilt. The knob is **locked** here: turning does nothing. **Hold the knob for 1 s** to open the menu (Display > Lock turns this off). |
+| Presets | the main folder's presets, then one row per folder (`Emi >`); a bar at the left marks the one playing (or its folder). Push a preset to crossfade to it; a preset with a narration starts with it. |
+| Volume | Device (`device.json` `audio.masterGain`) and Preset (`master.gain`) in dB, heard at once. **Kept only after Save** (a `*` shows unsaved changes). |
+| Sensors | Balls (live bars; turn for raw values and zeros), Motion (tilt bubble, shake, spin, twist; turn for gyro and accel numbers), Calibrate (3 s count-down, then balls, level and gyro offset), Zero gyro |
 | Skip narration | only while the narration runs; this session only, not saved |
-| Speaker on/off | pulses the relay |
-| Status | IP, CPU temperature and load, power (under-voltage), audio, dropped buffers, I2C parts and errors, uptime (turn to scroll) |
+| Speaker | pulses the relay |
+| Status | device name, IP, CPU temperature and load, power (under-voltage), audio, dropped buffers, control loop rate and longest gap, I2C parts and errors, uptime (turn to scroll) |
 | Display | brightness, dim after, off after, knob direction, upside down, home lock |
-| Save settings | writes the profile and its presets (in the background) |
+| Save | writes device.json and every preset (in the background) |
 | Shut down | hold the knob for 2 s: same as the 6 s button hold |
 
 The screen dims after 30 s and switches off after 5 min without input; the
 first touch only wakes it. Menus go back to Home after a minute.
 
-The last preset played is remembered in `<profile>/state.json` (not a
+The last preset played is remembered in `state.json` (not a
 setting, written on its own) and the instrument starts with it, on the Pi
 and on a laptop.
 

@@ -1,6 +1,7 @@
 #include "SettingsStore.h"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -15,41 +16,105 @@ namespace {
 std::string join(const std::string & a, const std::string & b) {
 	return (fs::path(a) / fs::path(b)).lexically_normal().string();
 }
+
+bool ignoredName(const std::string & name) {
+	return name.empty() || name[0] == '.' || name[0] == '_';
+}
+
+bool isPresetFile(const fs::directory_entry & entry) {
+	std::error_code ec;
+	std::string name = entry.path().filename().string();
+	return entry.is_regular_file(ec) && !ignoredName(name) && entry.path().extension() == ".json";
+}
+
+std::vector<std::string> sortedNatural(std::vector<std::string> names) {
+	std::sort(names.begin(), names.end(), SettingsStore::naturalLess);
+	return names;
+}
 } // namespace
 
-std::string SettingsStore::rootFilePath() const {
-	return join(dataRoot_, "gaugemancy.json");
+std::string SettingsStore::deviceFilePath() const {
+	return join(dataRoot_, "device.json");
 }
 
-std::string SettingsStore::profileDir(const std::string & profile) const {
-	return join(dataRoot_, profile);
+std::string SettingsStore::stateFilePath() const {
+	return join(dataRoot_, "state.json");
 }
 
-std::string SettingsStore::profileFilePath(const std::string & profile) const {
-	return join(profileDir(profile), "profile.json");
+std::string SettingsStore::presetsDir() const {
+	return join(dataRoot_, "presets");
 }
 
-std::string SettingsStore::stateFilePath(const std::string & profile) const {
-	return join(profileDir(profile), "state.json");
+std::string SettingsStore::presetFilePath(const std::string & id) const {
+	return isAbsolutePath(id) ? id : join(presetsDir(), id);
 }
 
-std::string SettingsStore::presetFilePath(const std::string & profile, const std::string & presetFile) const {
-	return isAbsolutePath(presetFile) ? presetFile : join(profileDir(profile), presetFile);
+std::string SettingsStore::audioDir() const {
+	return join(dataRoot_, "audio");
 }
 
-std::string SettingsStore::audioDir(const std::string & profile) const {
-	return join(profileDir(profile), "audio");
+std::string SettingsStore::devicesDir() const {
+	return join(dataRoot_, "devices");
 }
 
-std::string SettingsStore::audioPath(const std::string & profile, const std::string & file) const {
+std::string SettingsStore::audioPath(const std::string & file) const {
 	if (file.empty()) {
 		return "";
 	}
-	return isAbsolutePath(file) ? file : join(audioDir(profile), file);
+	return isAbsolutePath(file) ? file : join(audioDir(), file);
 }
 
 bool SettingsStore::isAbsolutePath(const std::string & path) {
 	return fs::path(path).is_absolute();
+}
+
+PresetEntry SettingsStore::entryFor(const std::string & id) {
+	PresetEntry entry;
+	entry.id = id;
+	size_t slash = id.find('/');
+	if (slash != std::string::npos) entry.folder = id.substr(0, slash);
+	return entry;
+}
+
+std::string SettingsStore::fileNameFor(const std::string & name) {
+	std::string out;
+	for (char c : name) {
+		unsigned char u = static_cast<unsigned char>(c);
+		if (std::isalnum(u) || c == ' ' || c == '_' || c == '-' || c == '(' || c == ')' || u >= 0x80) out += c;
+		else out += '_';
+	}
+	// No leading/trailing spaces, and never hidden or ignored.
+	while (!out.empty() && out.back() == ' ') out.pop_back();
+	size_t start = out.find_first_not_of(" ._");
+	out = start == std::string::npos ? std::string() : out.substr(start);
+	return out.empty() ? std::string("Preset") : out;
+}
+
+bool SettingsStore::naturalLess(const std::string & a, const std::string & b) {
+	size_t i = 0, j = 0;
+	while (i < a.size() && j < b.size()) {
+		unsigned char ca = static_cast<unsigned char>(a[i]);
+		unsigned char cb = static_cast<unsigned char>(b[j]);
+		if (std::isdigit(ca) && std::isdigit(cb)) {
+			size_t ei = i, ej = j;
+			while (ei < a.size() && std::isdigit(static_cast<unsigned char>(a[ei]))) ++ei;
+			while (ej < b.size() && std::isdigit(static_cast<unsigned char>(b[ej]))) ++ej;
+			std::string na = a.substr(i, ei - i), nb = b.substr(j, ej - j);
+			na.erase(0, std::min(na.find_first_not_of('0'), na.size() - 1));
+			nb.erase(0, std::min(nb.find_first_not_of('0'), nb.size() - 1));
+			if (na.size() != nb.size()) return na.size() < nb.size();
+			if (na != nb) return na < nb;
+			i = ei;
+			j = ej;
+			continue;
+		}
+		int la = std::tolower(ca), lb = std::tolower(cb);
+		if (la != lb) return la < lb;
+		++i;
+		++j;
+	}
+	if ((a.size() - i) != (b.size() - j)) return (a.size() - i) < (b.size() - j);
+	return a < b; // same ignoring case: a stable, case-sensitive tie-break
 }
 
 // ------------------------------------------------------------- file i/o ----
@@ -102,142 +167,163 @@ bool SettingsStore::writeJsonFileAtomic(const std::string & path, const Json & j
 
 // -------------------------------------------------------------- loading ----
 
-RootSettings SettingsStore::loadRoot(Warnings & warnings) const {
+DeviceSettings SettingsStore::loadDevice(Warnings & warnings, bool * found) const {
+	if (found) *found = false;
 	Json json;
 	std::string error;
-	if (!readJsonFile(rootFilePath(), json, error)) {
-		warnings.push_back(error + " (using profile 'Default')");
-		return RootSettings {};
+	if (!readJsonFile(deviceFilePath(), json, error)) {
+		warnings.push_back(error + " (using default device settings)");
+		return DeviceSettings {};
 	}
-	return rootFromJson(json, warnings);
+	if (found) *found = true;
+	Warnings w;
+	DeviceSettings device = deviceFromJson(json, w);
+	for (auto & message : w) warnings.push_back("device.json " + message);
+	return device;
 }
 
-LoadedProfile SettingsStore::loadProfile(const std::string & profile) const {
-	LoadedProfile loaded;
-	loaded.profile.name = profile;
+std::vector<std::string> SettingsStore::listDeviceTemplates() const {
+	std::vector<std::string> names;
+	std::error_code ec;
+	for (const auto & entry : fs::directory_iterator(devicesDir(), ec)) {
+		if (isPresetFile(entry)) names.push_back(entry.path().stem().string());
+	}
+	return sortedNatural(names);
+}
 
+bool SettingsStore::loadDeviceTemplate(const std::string & name, DeviceSettings & out, Warnings & warnings) const {
 	Json json;
 	std::string error;
-	if (readJsonFile(profileFilePath(profile), json, error)) {
-		loaded.profileFileFound = true;
-		Warnings w;
-		loaded.profile = profileFromJson(json, w);
-		for (auto & message : w) loaded.warnings.push_back("profile.json " + message);
-		loaded.profile.name = profile; // folder name wins over the name field
-	} else {
-		loaded.warnings.push_back(error + " (using defaults)");
+	if (!readJsonFile(join(devicesDir(), name + ".json"), json, error)) {
+		warnings.push_back(error);
+		return false;
 	}
+	Warnings w;
+	out = deviceFromJson(json, w);
+	for (auto & message : w) warnings.push_back("devices/" + name + ".json " + message);
+	return true;
+}
 
-	for (const std::string & presetFile : loaded.profile.presetFiles) {
-		Json presetJson;
-		std::string presetError;
-		std::string path = presetFilePath(profile, presetFile);
-		if (readJsonFile(path, presetJson, presetError)) {
-			Warnings w;
-			loaded.presets.push_back(presetFromJson(presetJson, w));
-			for (auto & message : w) loaded.warnings.push_back(presetFile + " " + message);
-		} else {
-			loaded.warnings.push_back(presetError + " (using an empty preset)");
-			loaded.presets.emplace_back();
+std::vector<std::string> SettingsStore::listFolders() const {
+	std::vector<std::string> folders;
+	std::error_code ec;
+	for (const auto & entry : fs::directory_iterator(presetsDir(), ec)) {
+		std::string name = entry.path().filename().string();
+		if (entry.is_directory(ec) && !ignoredName(name)) folders.push_back(name);
+	}
+	return sortedNatural(folders);
+}
+
+std::vector<PresetEntry> SettingsStore::listPresets() const {
+	std::vector<PresetEntry> entries;
+	std::error_code ec;
+	std::vector<std::string> files;
+	for (const auto & entry : fs::directory_iterator(presetsDir(), ec)) {
+		if (isPresetFile(entry)) files.push_back(entry.path().filename().string());
+	}
+	for (const std::string & file : sortedNatural(files)) entries.push_back(entryFor(file));
+	for (const std::string & folder : listFolders()) {
+		files.clear();
+		for (const auto & entry : fs::directory_iterator(fs::path(presetsDir()) / folder, ec)) {
+			if (isPresetFile(entry)) files.push_back(entry.path().filename().string());
 		}
+		for (const std::string & file : sortedNatural(files)) entries.push_back(entryFor(folder + "/" + file));
 	}
-	return loaded;
+	return entries;
 }
 
-ProfileState SettingsStore::loadState(const std::string & profile) const {
+PresetSettings SettingsStore::loadPreset(const std::string & id, Warnings & warnings) const {
 	Json json;
 	std::string error;
-	Warnings ignored; // a damaged state file just means "start from preset 1"
-	if (!readJsonFile(stateFilePath(profile), json, error)) return ProfileState {};
+	if (!readJsonFile(presetFilePath(id), json, error)) {
+		warnings.push_back(error + " (using an empty preset)");
+		PresetSettings preset;
+		preset.name = fs::path(id).stem().string();
+		return preset;
+	}
+	Warnings w;
+	PresetSettings preset = presetFromJson(json, w);
+	for (auto & message : w) warnings.push_back(id + " " + message);
+	return preset;
+}
+
+LoadedLibrary SettingsStore::loadLibrary() const {
+	LoadedLibrary lib;
+	lib.device = loadDevice(lib.warnings, &lib.deviceFileFound);
+	if (hasOldLayout()) {
+		lib.warnings.push_back("this data folder still has one folder per performer (profile.json): convert it with "
+							   "tools/migrate_to_device.py");
+	}
+	lib.entries = listPresets();
+	for (const PresetEntry & entry : lib.entries) {
+		lib.presets.push_back(loadPreset(entry.id, lib.warnings));
+	}
+	if (lib.entries.empty()) {
+		lib.warnings.push_back("no presets in " + presetsDir() + " (using one empty preset)");
+		lib.entries.push_back(entryFor("Preset 1.json"));
+		lib.presets.emplace_back();
+		lib.presets.back().name = "Preset 1";
+	}
+	return lib;
+}
+
+DeviceState SettingsStore::loadState() const {
+	Json json;
+	std::string error;
+	Warnings ignored; // a damaged state file just means "start from the first preset"
+	if (!readJsonFile(stateFilePath(), json, error)) return DeviceState {};
 	return stateFromJson(json, ignored);
 }
 
-LoadedProfile SettingsStore::loadActiveProfile() const {
-	Warnings warnings;
-	RootSettings root = loadRoot(warnings);
-	LoadedProfile loaded = loadProfile(root.activeProfile);
-	loaded.warnings.insert(loaded.warnings.begin(), warnings.begin(), warnings.end());
-	return loaded;
-}
-
-std::vector<std::string> SettingsStore::listProfiles() const {
-	std::vector<std::string> names;
+bool SettingsStore::hasOldLayout() const {
 	std::error_code ec;
+	if (fs::exists(presetsDir(), ec)) return false;
 	for (const auto & entry : fs::directory_iterator(dataRoot_, ec)) {
-		if (entry.is_directory(ec) && fs::exists(entry.path() / "profile.json", ec)) {
-			names.push_back(entry.path().filename().string());
-		}
+		if (entry.is_directory(ec) && fs::exists(entry.path() / "profile.json", ec)) return true;
 	}
-	std::sort(names.begin(), names.end());
-	return names;
+	return false;
 }
 
 // --------------------------------------------------------------- saving ----
 
-bool SettingsStore::saveRoot(const RootSettings & root, std::string & error) const {
-	return writeJsonFileAtomic(rootFilePath(), toJson(root), error);
+bool SettingsStore::saveDevice(const DeviceSettings & device, std::string & error) const {
+	return writeJsonFileAtomic(deviceFilePath(), toJson(device), error);
 }
 
-bool SettingsStore::saveState(const std::string & profile, const ProfileState & state, std::string & error) const {
-	return writeJsonFileAtomic(stateFilePath(profile), toJson(state), error);
+bool SettingsStore::saveState(const DeviceState & state, std::string & error) const {
+	return writeJsonFileAtomic(stateFilePath(), toJson(state), error);
 }
 
-bool SettingsStore::saveProfile(const ProfileSettings & profile, std::string & error) const {
-	return writeJsonFileAtomic(profileFilePath(profile.name), toJson(profile), error);
-}
-
-bool SettingsStore::savePreset(const ProfileSettings & profile, int presetIndex, const PresetSettings & preset, std::string & error) const {
-	if (presetIndex < 0 || presetIndex >= static_cast<int>(profile.presetFiles.size())) {
-		error = "preset index " + std::to_string(presetIndex) + " has no file in the profile";
+bool SettingsStore::savePreset(const std::string & id, const PresetSettings & preset, std::string & error) const {
+	if (id.empty()) {
+		error = "the preset has no file name";
 		return false;
 	}
-	return writeJsonFileAtomic(presetFilePath(profile.name, profile.presetFiles[presetIndex]), toJson(preset), error);
+	return writeJsonFileAtomic(presetFilePath(id), toJson(preset), error);
 }
 
-bool SettingsStore::saveAll(const ProfileSettings & profile, const std::vector<PresetSettings> & presets, std::string & error) const {
-	if (!saveProfile(profile, error)) {
+bool SettingsStore::saveAll(const DeviceSettings & device, const std::vector<PresetEntry> & entries,
+	const std::vector<PresetSettings> & presets, std::string & error) const {
+	if (!saveDevice(device, error)) {
 		return false;
 	}
-	for (size_t i = 0; i < presets.size() && i < profile.presetFiles.size(); ++i) {
-		if (!savePreset(profile, static_cast<int>(i), presets[i], error)) {
+	for (size_t i = 0; i < presets.size() && i < entries.size(); ++i) {
+		if (!savePreset(entries[i].id, presets[i], error)) {
 			return false;
 		}
 	}
 	return true;
 }
 
-bool SettingsStore::createProfile(const std::string & profile, std::string & error) const {
+std::string SettingsStore::newPresetId(const std::string & folder, const std::string & name) const {
+	std::string base = fileNameFor(name);
+	std::string prefix = folder.empty() ? std::string() : fileNameFor(folder) + "/";
 	std::error_code ec;
-	if (fs::exists(profileFilePath(profile), ec)) {
-		error = "profile '" + profile + "' already exists";
-		return false;
+	std::string id = prefix + base + ".json";
+	for (int n = 2; fs::exists(presetFilePath(id), ec); ++n) {
+		id = prefix + base + " " + std::to_string(n) + ".json";
 	}
-	fs::create_directories(audioDir(profile), ec);
-	ProfileSettings settings;
-	settings.name = profile;
-	std::vector<PresetSettings> presets(settings.presetFiles.size());
-	return saveAll(settings, presets, error);
-}
-
-bool SettingsStore::duplicateProfile(const std::string & source, const std::string & newName, std::string & error) const {
-	std::error_code ec;
-	if (fs::exists(profileFilePath(newName), ec)) {
-		error = "profile '" + newName + "' already exists";
-		return false;
-	}
-	if (!fs::exists(profileFilePath(source), ec)) {
-		error = "profile '" + source + "' does not exist";
-		return false;
-	}
-	fs::create_directories(profileDir(newName), ec);
-	fs::copy(profileDir(source), profileDir(newName), fs::copy_options::recursive, ec);
-	if (ec) {
-		error = "could not copy '" + source + "' to '" + newName + "': " + ec.message();
-		return false;
-	}
-	LoadedProfile loaded = loadProfile(newName);
-	loaded.profile.name = newName;
-	return saveAll(loaded.profile, loaded.presets, error);
+	return id;
 }
 
 } // namespace gm
