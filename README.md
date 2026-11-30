@@ -4,8 +4,9 @@
 ![Grab of model](Intrument_model.png)
 
 A Raspberry Pi based granular instrument: ten small inflatable balls on an
-upright body, six of them with pressure sensors, plus an accelerometer. Each
-squeeze and tilt drives granular synthesis and effect chains. Made for the
+upright body, six of them with pressure sensors, plus a motion sensor
+(accelerometer + gyroscope) and, on newer units, a small screen with a knob.
+Each squeeze, tilt and turn drives granular synthesis and effect chains. Made for the
 project *Gaugemancy* with choreographer Ali Moini
 (https://latitudescontemporaines.com/en/latitudes-prod/gaugemancy/) and
 Pouya Ehsaei (https://www.pouyaehsaei.com/).
@@ -84,8 +85,11 @@ with its own `min`/`max` (swap them to invert). Old XML settings convert with
 * **Editor**: the selected slot (sample, window, voices, when it is heard,
   every grain parameter with its sensor mapping, the effect chain: add, remove,
   reorder, enable), the master chain, or the narration.
-* **Profile**: sensors and response curve, motion (accelerometer reference,
-  range, smoothing, shake), hit gesture, audio device, Pi pins, OSC.
+* **Profile**: sensors and response curve, motion (level reference, range,
+  smoothing, shake, gyro spin and twist), hit gesture, audio device, Pi pins,
+  the I2C screen and motion sensor (master switch `hardware.i2c.enabled`), OSC.
+* **Screen** (top right): the instrument's own 128x64 screen and menu, live;
+  mouse wheel = knob. See docs/RaspberryPi.md, "Using the screen".
 * **3D instrument**: hold a numbered ball to squeeze it, drag to tilt (drives
   the simulated accelerometer), double-click for level.
 
@@ -116,8 +120,9 @@ tools/gm-ctl.py status | watch | next | squeeze 3 0.8 | tilt 20 0
 src/core      settings + JSON, sensors, motion, smoothing, gestures, modes
               (no openFrameworks; unit tested in tests/)
 src/audio     effects, effect chains, grain slots, narration, audio engine
-src/hardware  sensor sources (ADC, accelerometer, replay, simulation), button/LEDs
-src/app       Instrument (shared runtime), OSC remote control, diagnostics
+src/hardware  sensor sources (ADC, motion sensor, replay, simulation), button/LEDs,
+              I2cPanel (I2C thread: screen, knob, LSM6DS3TR-C) and its drivers
+src/app       Instrument (shared runtime), screen menu glue, OSC remote control, diagnostics
 src/gui       programming window, 3D instrument view
 tools         XML converter, test data generator, gm-ctl
 scripts       Pi install script and systemd service, remote.sh for SSH

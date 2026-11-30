@@ -458,9 +458,8 @@ def convert_performer(root_dir, name, dry_run):
             "clickTimeoutMs": int(app["click_ms"]),
             "longPressQuits": app["long_press_quits"],
             "shutdownOnQuit": app["shutdown"],
-            "accelerometer": True,
-            "i2cBus": "/dev/i2c-1",
-            "accelAddress": 24,
+            # I2C screen + motion sensor: off unless the unit has them.
+            "i2c": {"enabled": False},
         },
         "osc": {
             "telemetry": app["osc_debug"],

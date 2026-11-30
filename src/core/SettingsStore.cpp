@@ -29,6 +29,10 @@ std::string SettingsStore::profileFilePath(const std::string & profile) const {
 	return join(profileDir(profile), "profile.json");
 }
 
+std::string SettingsStore::stateFilePath(const std::string & profile) const {
+	return join(profileDir(profile), "state.json");
+}
+
 std::string SettingsStore::presetFilePath(const std::string & profile, const std::string & presetFile) const {
 	return isAbsolutePath(presetFile) ? presetFile : join(profileDir(profile), presetFile);
 }
@@ -140,6 +144,14 @@ LoadedProfile SettingsStore::loadProfile(const std::string & profile) const {
 	return loaded;
 }
 
+ProfileState SettingsStore::loadState(const std::string & profile) const {
+	Json json;
+	std::string error;
+	Warnings ignored; // a damaged state file just means "start from preset 1"
+	if (!readJsonFile(stateFilePath(profile), json, error)) return ProfileState {};
+	return stateFromJson(json, ignored);
+}
+
 LoadedProfile SettingsStore::loadActiveProfile() const {
 	Warnings warnings;
 	RootSettings root = loadRoot(warnings);
@@ -164,6 +176,10 @@ std::vector<std::string> SettingsStore::listProfiles() const {
 
 bool SettingsStore::saveRoot(const RootSettings & root, std::string & error) const {
 	return writeJsonFileAtomic(rootFilePath(), toJson(root), error);
+}
+
+bool SettingsStore::saveState(const std::string & profile, const ProfileState & state, std::string & error) const {
+	return writeJsonFileAtomic(stateFilePath(profile), toJson(state), error);
 }
 
 bool SettingsStore::saveProfile(const ProfileSettings & profile, std::string & error) const {

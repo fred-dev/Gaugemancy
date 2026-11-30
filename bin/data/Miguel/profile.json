@@ -62,9 +62,9 @@
     "clickTimeoutMs": 240,
     "longPressQuits": true,
     "shutdownOnQuit": true,
-    "accelerometer": true,
-    "i2cBus": "/dev/i2c-1",
-    "accelAddress": 24
+    "i2c": {
+      "enabled": false
+    }
   },
   "osc": {
     "telemetry": false,

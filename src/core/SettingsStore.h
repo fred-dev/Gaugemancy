@@ -39,6 +39,7 @@ public:
 	std::string rootFilePath() const;                              ///< <root>/gaugemancy.json
 	std::string profileDir(const std::string & profile) const;     ///< <root>/<profile>
 	std::string profileFilePath(const std::string & profile) const;///< .../profile.json
+	std::string stateFilePath(const std::string & profile) const;  ///< .../state.json
 	std::string presetFilePath(const std::string & profile, const std::string & presetFile) const;
 	std::string audioDir(const std::string & profile) const;       ///< .../audio
 	/// Full path of a sample. Absolute paths are returned unchanged.
@@ -50,12 +51,15 @@ public:
 	/// plus a warning; it never throws.
 	LoadedProfile loadProfile(const std::string & profile) const;
 	LoadedProfile loadActiveProfile() const;
+	/// The profile's remembered run-time state (defaults if there is none).
+	ProfileState loadState(const std::string & profile) const;
 
 	/// Folders under the data root that contain a profile.json.
 	std::vector<std::string> listProfiles() const;
 
 	// ---- saving -------------------------------------------------------------
 	bool saveRoot(const RootSettings & root, std::string & error) const;
+	bool saveState(const std::string & profile, const ProfileState & state, std::string & error) const;
 	bool saveProfile(const ProfileSettings & profile, std::string & error) const;
 	bool savePreset(const ProfileSettings & profile, int presetIndex, const PresetSettings & preset, std::string & error) const;
 	/// Profile plus every preset.

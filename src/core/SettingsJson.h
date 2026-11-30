@@ -33,6 +33,7 @@ Json toJson(const PresetSettings & preset);
 Json toJson(const NarrationSettings & narration);
 Json toJson(const ProfileSettings & profile);
 Json toJson(const RootSettings & root);
+Json toJson(const ProfileState & state);
 
 ModulatedParam modulatedParamFromJson(const Json & json, const ParamSpec & spec, const std::string & path, Warnings & warnings);
 GrainSettings grainFromJson(const Json & json, const std::string & path, Warnings & warnings);
@@ -43,5 +44,6 @@ PresetSettings presetFromJson(const Json & json, Warnings & warnings);
 NarrationSettings narrationFromJson(const Json & json, const std::string & path, Warnings & warnings);
 ProfileSettings profileFromJson(const Json & json, Warnings & warnings);
 RootSettings rootFromJson(const Json & json, Warnings & warnings);
+ProfileState stateFromJson(const Json & json, Warnings & warnings);
 
 } // namespace gm

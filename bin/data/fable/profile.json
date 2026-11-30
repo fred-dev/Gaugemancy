@@ -36,7 +36,9 @@
   "hardware": {
     "longPressQuits": true,
     "shutdownOnQuit": true,
-    "accelerometer": false
+    "i2c": {
+      "enabled": true
+    }
   },
   "narration": {
     "enabled": false

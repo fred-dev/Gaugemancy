@@ -18,6 +18,12 @@ Commands
     squeeze <sensor 1-6> <level 0-1>     simulated squeeze (sim source)
     ramp [speed] [mask]        simulated squeeze ramp (mask: bit per sensor)
     tilt <x deg> <y deg>       simulated accelerometer tilt (sim source)
+    gyro <x> <y> <z>           simulated rotation in deg/s (sim source)
+    zero-gyro                  re-measure the gyro offset (keep it still)
+    volume <dB>                device volume (heard at once, not saved)
+    panel turn <n> | push | hold [ms] | back | confirm
+                               drive the instrument's screen menu like the knob
+    panel snapshot <file.pbm>  save the screen picture (path on the instrument)
     record <file.csv> | record stop
     quit                       stop the app
 
@@ -191,6 +197,22 @@ def main():
         send(args, "/gm/sim/ramp", float(a[0]) if a else 0.5, int(a[1]) if len(a) > 1 else 63)
     elif c == "tilt":
         send(args, "/gm/sim/accel", *tilt_to_accel(float(a[0]), float(a[1]) if len(a) > 1 else 0.0))
+    elif c == "gyro":
+        send(args, "/gm/sim/gyro", float(a[0]), float(a[1]), float(a[2]))
+    elif c == "zero-gyro":
+        send(args, "/gm/calibrate/gyro")
+    elif c == "volume":
+        send(args, "/gm/volume", float(a[0]))
+    elif c == "panel":
+        what = a[0] if a else "push"
+        if what == "turn":
+            send(args, "/gm/panel/turn", int(a[1]) if len(a) > 1 else 1)
+        elif what == "hold":
+            send(args, "/gm/panel/hold", float(a[1]) if len(a) > 1 else 1200.0)
+        elif what == "snapshot":
+            send(args, "/gm/panel/snapshot", a[1] if len(a) > 1 else "panel.pbm")
+        else:
+            send(args, "/gm/panel/" + what)
     elif c == "record":
         send(args, "/gm/record", "" if not a or a[0] == "stop" else a[0])
     elif c == "quit":

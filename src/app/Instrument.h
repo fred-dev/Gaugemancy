@@ -11,15 +11,19 @@
 //   4. advance the mode state machine (narration / glitch / granular)
 //   5. send every sound parameter to the audio engine
 //   6. update LEDs and telemetry
+//   7. run the screen menu (PanelController; the I2C bus itself is on its
+//      own thread, I2cPanel, and is never touched here)
 //
 // It owns the loaded settings; the GUI edits them in place through profile()
 // and preset() and then calls settingsChanged() so structural edits (effects
 // added, sample changed, ...) reach the audio graph.
 // -----------------------------------------------------------------------------
 
+#include "PanelController.h"
 #include "RemoteControl.h"
 
 #include "../audio/AudioEngine.h"
+#include "../core/BackgroundJobs.h"
 #include "../core/ButtonClickDetector.h"
 #include "../core/HitGestureDetector.h"
 #include "../core/ModeController.h"
@@ -30,6 +34,7 @@
 #include "../core/SensorSimulator.h"
 #include "../core/SettingsStore.h"
 #include "../hardware/ControlPanel.h"
+#include "../hardware/I2cPanel.h"
 #include "../hardware/SensorSource.h"
 
 #include <cstdint>
@@ -64,6 +69,19 @@ public:
 	/// heard while programming. Nothing is saved.
 	void playSlotsNow();
 	void recalibrate();
+	/// Re-measure only the gyro's zero offset (keep the instrument still).
+	void zeroGyro();
+	/// True while any calibration (balls, level, gyro) is still measuring.
+	bool calibrating() const;
+	bool calibratingGyro() const { return processor_.isCalibratingGyro(); }
+	/// Pulse the speaker relay (toggles the speaker power).
+	void toggleSpeaker();
+	/// Save the profile and every preset on the background thread (the
+	/// control loop does not wait for the USB stick). The result is logged
+	/// and shown on the screen.
+	void saveInBackground();
+	/// Quit, and power the Pi off where that is allowed (as the 6 s hold).
+	void requestShutdown(const std::string & why = "shut down from the screen");
 	bool reloadFromDisk();
 	/// Load a different profile by name (its folder under the data root) and
 	/// switch to it - same machinery as reloadFromDisk(), for a different name.
@@ -111,6 +129,8 @@ public:
 	PresetSettings & preset() { return loaded_.presets[presetIndex_]; }
 	std::vector<PresetSettings> & presets() { return loaded_.presets; }
 	int presetIndex() const { return presetIndex_; }
+	/// Preset waiting for the running crossfade to finish (-1 = none).
+	int queuedPreset() const { return pendingPreset_; }
 	const ControlInputs & inputs() const { return inputs_; }
 	Mode mode() const { return modes_.mode(); }
 	float glitchPosition() const { return modes_.glitchPosition(); }
@@ -119,8 +139,18 @@ public:
 	SensorSimulator & simulator() { return simulator_; }
 	SettingsStore & store() { return store_; }
 	std::string sensorSourceName() const;
-	/// Latest accelerometer reading from the active sensor source.
-	const AccelSample & lastAccel() const { return lastAccel_; }
+	/// Latest motion reading (accelerometer + gyro) from the active sensor source.
+	const MotionSample & lastMotion() const { return lastMotion_; }
+	/// True when the active sensor source delivers motion (on the Pi: the
+	/// LSM6DS3TR-C answered on the I2C thread).
+	bool motionPresent() const;
+	/// Latest raw ball readings (hardware / replay; zeros in simulation).
+	const RawSensorFrame & lastRaw() const { return lastRaw_; }
+	const RawSensorFrame & zeroPoints() const { return processor_.zeroPoints(); }
+	/// The screen menu (also drawn by the desktop GUI as a preview).
+	PanelController & panelUi() { return panelUi_; }
+	/// The I2C thread, or null when it is not running.
+	const I2cPanel * i2c() const { return i2c_ && i2c_->running() ? i2c_.get() : nullptr; }
 	bool isRecording() const { return recorder_.isOpen(); }
 
 	/// Recent log lines (warnings and important events) for on-screen display.
@@ -145,6 +175,10 @@ private:
 	void modeChanged(Mode mode) override;
 
 	void applyLogLevel(const std::string & level);
+	void startI2c();
+	void rememberPreset();
+	void collectJobResults();
+	void handlePanelCommand(const RemoteCommand & command);
 	void openSensors(SensorMode mode, const std::string & replayFile);
 	void loadCurrentPreset();
 	void startPendingPreset();
@@ -171,11 +205,16 @@ private:
 	uint64_t audioCheckMs_ = 0;        ///< when the callback count was last sampled
 	uint64_t audioCheckCallbacks_ = 0; ///< the count at that time
 
+	// Declared before sensors_: the hardware sensor source reads from it, so
+	// it must be destroyed after it.
+	std::unique_ptr<I2cPanel> i2c_;
 	std::unique_ptr<SensorSource> sensors_;
 	SensorSimulator simulator_;
 	SensorProcessor processor_;
 	ControlInputs inputs_;
-	AccelSample lastAccel_;
+	MotionSample lastMotion_;
+	RawSensorFrame lastRaw_ {};
+	bool lastFrameRaw_ = false; ///< the source delivers raw ADC values (not simulation)
 	SensorRecorder recorder_;
 
 	ModeController modes_;
@@ -194,6 +233,9 @@ private:
 	bool shutdownSystem_ = false;
 	bool hadSensorError_ = false;
 	std::deque<std::string> messages_;
+
+	PanelController panelUi_ { *this };
+	BackgroundJobs jobs_; ///< last: destroyed first, after finishing its writes
 };
 
 } // namespace gm

@@ -167,9 +167,10 @@ struct SensorSettings {
 
 /// Accelerometer interpretation (see MotionProcessor).
 struct MotionSettings {
-	/// Master switch "has gyro": false for an instrument without the
-	/// accelerometer. Tilt and shake are then not offered as sources, mappings
-	/// to them are ignored, and the sensor is not opened on the Pi.
+	/// Master switch "has gyro": false for an instrument without the motion
+	/// sensor. Tilt, shake, spin and twist are then not offered as sources and
+	/// mappings to them are ignored. (On the Pi the sensor itself is opened
+	/// whenever hardware.i2c.enabled is on, so the screen can still show it.)
 	bool enabled = true;
 	bool zeroAtStartup = true;      ///< "level" = orientation at startup; else `upAxis`
 	std::string upAxis = "+z";      ///< device axis pointing up when level (absolute mode)
@@ -179,6 +180,11 @@ struct MotionSettings {
 	float shakeSensitivity = 0.5f;  ///< movement (g) that counts as a full shake
 	float shakeReleaseMs = 300.0f;  ///< how fast "shake" falls back
 	int calibrationFrames = 20;     ///< frames averaged for the startup reference
+	// Gyroscope (LSM6DS3TR-C). Ignored when readings carry no gyro.
+	float gyroTimeMs = 500.0f;      ///< how slowly the accelerometer corrects the gyro's tilt
+	float spinRangeDps = 360.0f;    ///< rotation rate (any axis) that reaches spin = 1
+	float twistRangeDps = 180.0f;   ///< rate around the vertical that reaches twist 0 / 1
+	float gyroDeadzoneDps = 4.0f;   ///< slower rotation is ignored (gyro noise)
 };
 
 /// Which output device to open on the Pi instead of api/deviceName/deviceId
@@ -214,6 +220,35 @@ struct GestureSettings {
 	int minSensorsPerHit = 2;       ///< how many balls must be squeezed together
 };
 
+/// The I2C bus on the Pi (GPIO2/3): the HW-787AB screen + knob board and the
+/// LSM6DS3TR-C motion sensor. `enabled` is the master switch: off (the
+/// default) and nothing on the bus is ever opened, so a unit without this
+/// hardware runs the same software with no errors or delays.
+struct I2cSettings {
+	bool enabled = false;
+	std::string bus = "/dev/i2c-1";
+	bool display = true;            ///< screen + knob board fitted (with enabled)
+	bool motionSensor = true;       ///< LSM6DS3TR-C fitted (with enabled)
+	int displayAddress = 0x3C;      ///< SSD1306 OLED
+	int knobAddress = 0x49;         ///< ATtiny1616 seesaw (knob + buttons)
+	int imuAddress = 0x6A;          ///< LSM6DS3TR-C (0x6B with DO high)
+	int accelRangeG = 4;            ///< 2, 4, 8 or 16
+	int gyroRangeDps = 500;         ///< 125, 250, 500, 1000 or 2000
+	int imuRateHz = 104;            ///< 52, 104 or 208 (read every frame of the I2C thread)
+};
+
+/// How the screen and knob behave (only used when the screen is fitted).
+struct PanelSettings {
+	int brightness = 3;             ///< 0 (dim) .. 4 (max)
+	int dimSeconds = 30;            ///< no input for this long: dim (0 = never)
+	int sleepSeconds = 300;         ///< no input for this long: screen off (0 = never)
+	bool knobReverse = false;       ///< swap the knob's direction
+	bool flip = false;              ///< screen mounted upside down
+	/// The home screen ignores the knob, so a bump cannot change anything
+	/// while playing. Hold the knob's push for 1 s to open the menu.
+	bool lockHome = true;
+};
+
 struct HardwareSettings {
 	std::string spiDevice = "/dev/spidev0.0";
 	std::vector<int> adcChannels = { 0, 1, 2, 3, 4, 5 }; ///< MCP3008 channel per sensor
@@ -229,9 +264,8 @@ struct HardwareSettings {
 	// and only a Raspberry Pi build ever powers its machine off.
 	bool longPressQuits = true;     ///< 6 s press quits the app
 	bool shutdownOnQuit = true;     ///< power off the Pi when the 6 s press quits
-	bool accelerometer = true;
-	std::string i2cBus = "/dev/i2c-1";
-	int accelAddress = 0x18;
+	I2cSettings i2c;
+	PanelSettings panel;
 };
 
 struct OscSettings {
@@ -263,6 +297,13 @@ struct ProfileSettings {
 /// Contents of <dataRoot>/gaugemancy.json.
 struct RootSettings {
 	std::string activeProfile = "Default";
+};
+
+/// Run-time state of a profile that is remembered across restarts but is not
+/// a setting: <dataRoot>/<Profile>/state.json. Written by itself (never
+/// together with unsaved edits to the settings).
+struct ProfileState {
+	int lastPreset = 0;             ///< 0-based index of the preset playing last
 };
 
 std::string playModeId(PlayMode mode);

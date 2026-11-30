@@ -4,7 +4,7 @@ This file is the running status of the refactor so a new session (local on
 Mac/Windows/Linux, or on the Raspberry Pi over SSH) can pick up where the last
 one stopped. **Update it after every major milestone.**
 
-Last updated: 2026-11-19 (local Mac + Pi session: Pi on `fable`, crossfade on the Pi, power-off, small-buffer crash, no gyro on this instrument, memory leak per preset change, master gains always shown in the GUI).
+Last updated: 2026-11-30 (branch `fable_i2c_control`: I2C screen + knob + LSM6DS3TR-C motion sensor, LIS3DH removed, last preset remembered). Earlier: 2026-11-19 (Pi on `fable`, crossfade on the Pi, power-off, small-buffer crash, memory leak per preset change, master gains in the GUI).
 
 ## Ground rules from the owner (Fred)
 
@@ -512,6 +512,56 @@ changed on the stick are in `/media/Data/Backup/before_poweroff_fix_2026-11-18/`
   Worth a look if restarting audio ever crashes.
 - **Tests on the Pi run with the speaker muted** (Fred): start with
   `trap "amixer -q -c S3 sset Speaker unmute" EXIT; amixer -q -c S3 sset Speaker mute`.
+
+## I2C screen, knob and 6-axis motion sensor, 2026-11-30 (branch `fable_i2c_control`)
+
+New hardware on the Pi's I2C bus (bench-built in `~/Desktop/i2c_build_and_test`,
+see its NOTES.md): HW-787AB OLED (SSD1306 0x3C), knob + PUSH/CONFIRM/BACK via
+an ATtiny1616 seesaw (0x49, firmware product 7870), LSM6DS3TR-C (0x6A).
+Fred's decisions: no unit has an LIS3DH any more (removed everywhere); the
+home screen is locked (hold the knob 1 s for the menu); volume changes are
+saved only on an explicit "Save settings"; navigation is turn + push, the
+other buttons are shortcuts; the last preset is remembered on Pi and laptop.
+
+- **Master switch `hardware.i2c.enabled`** (default off; `i2c.display`,
+  `i2c.motionSensor`, addresses, ranges, rate) plus `hardware.panel`
+  (brightness, dim/sleep, knob direction, flip, lockHome). Off = nothing on
+  the bus is opened. `motion.enabled` ("has gyro") still decides whether
+  motion drives sound. Old keys `accelerometer`/`accelAddress` are ignored,
+  `i2cBus` moves to `i2c.bus`. `tools/update_profiles_i2c.py` tidies files.
+- **`src/hardware/I2cPanel`**: the only thing touching the bus, one thread,
+  nice +5, 5 ms tick: IMU burst read every 10 ms, knob every 20 ms, at most
+  one changed 128-byte screen page per tick (unchanged pages never sent),
+  retry missing parts every 2 s, screen off on stop. Drivers in
+  `src/hardware/i2c/` (I2cBus is Linux-only, stubs elsewhere).
+- **Motion**: `AccelSample` is now `MotionSample` (accel + gyro + validity).
+  `MotionProcessor` uses a complementary filter when a gyro is present
+  (`motion.gyroTimeMs`), measures the gyro bias during calibration
+  (`beginGyroCalibration()` for gyro only) and outputs two new sources at the
+  END of `ModSource`: `spin` (|w|) and `twist` (rate around vertical). CSV
+  recordings gain `gx,gy,gz` (old files still play). OSC `/gm/sim/gyro`,
+  `/gm/calibrate/gyro`. Without a gyro the old accel-only path runs unchanged.
+- **Menu**: `src/core/PanelMenu` (state machine, PanelHost interface, unit
+  tested with a fake host), drawn into `src/core/MonoCanvas` (SSD1306 page
+  layout). `src/app/PanelController` is the host (control thread; renders at
+  15 fps on live screens, after input otherwise, only when something shows
+  it). GUI: "Screen" button = live preview + mouse-wheel knob. OSC
+  `/gm/panel/turn|push|hold|back|confirm|snapshot` (`gm-ctl.py panel ...`).
+- **Saving off the control thread**: `src/core/BackgroundJobs` (one worker,
+  queued duplicates replaced). Menu "Save settings" and the remembered
+  preset (`<profile>/state.json`, its own file, never mixed with unsaved
+  edits) go through it. `Instrument::shutdown()` waits for it.
+- Self-test: I2C section rewritten (scan, screen test picture, knob firmware,
+  IMU |a|). install.sh sets I2C to 400 kHz (needs a reboot) and installs
+  i2c-tools. Xcode: new files added with `tools/xcode_add_sources.py`.
+- `fable` (repo and stick): `i2c.enabled: true`; "has gyro" left OFF because
+  its ten presets map parameters to tilt/shake - switching it on changes how
+  they sound (Fred to decide). Stick backups:
+  `/media/Data/Backup/before_i2c_2026-11-30/`.
+- Wiring note: the first build had SDA/SCL swapped (OLED answered only with
+  the lines crossed). Fred swapped them; i2cdetect then showed 3c 49 6a.
+- Never set pulls on the Pi's other GPIOs while probing: GPIO19 is the button
+  and held low for 6 s powers the Pi off.
 
 ## Done since the first handoff
 

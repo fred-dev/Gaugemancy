@@ -46,8 +46,20 @@ public:
 
 	/// Simulated accelerometer reading in g (default: upright, +z up).
 	/// The 3D view sets this from the orientation of the virtual instrument.
-	void setAccel(float x, float y, float z) { accel_ = { x, y, z, true }; }
-	const AccelSample & accel() const { return accel_; }
+	void setAccel(float x, float y, float z) {
+		motion_.x = x;
+		motion_.y = y;
+		motion_.z = z;
+		motion_.valid = true;
+	}
+	/// Simulated gyroscope reading in degrees per second (default: still).
+	void setGyro(float x, float y, float z) {
+		motion_.gx = x;
+		motion_.gy = y;
+		motion_.gz = z;
+		motion_.gyroValid = true;
+	}
+	const MotionSample & motion() const { return motion_; }
 
 private:
 	std::array<float, kNumSensors> manual_ {};
@@ -55,7 +67,7 @@ private:
 	bool running_ = false;
 	bool rising_ = true;
 	float level_ = 0.0f;
-	AccelSample accel_ { 0.0f, 0.0f, 1.0f, true };
+	MotionSample motion_ { 0.0f, 0.0f, 1.0f, true }; ///< no gyro until setGyro() is called
 };
 
 } // namespace gm

@@ -74,7 +74,7 @@ void DeviceView::level() {
 	orientationChanged_ = true;
 }
 
-void DeviceView::orientTo(const AccelSample & accel) {
+void DeviceView::orientTo(const MotionSample & accel) {
 	// Rotate the model so the measured "up" (device coordinates) points up.
 	glm::vec3 measured = glm::normalize(kDeviceToWorldBase * glm::vec3(accel.x, accel.y, accel.z));
 	orientation_ = glm::rotation(measured, glm::vec3(0, 1, 0));
@@ -92,7 +92,7 @@ glm::vec3 DeviceView::ballCentre(const Ball & ball, float squash) const {
 
 // ----------------------------------------------------------------- update
 
-void DeviceView::update(float dtSeconds, bool simulating, SensorSimulator & simulator, const AccelSample & measuredAccel) {
+void DeviceView::update(float dtSeconds, bool simulating, SensorSimulator & simulator, const MotionSample & measuredAccel) {
 	simulating_ = simulating;
 	for (int i = 0; i < kNumSensors; ++i) {
 		bool held = (squeezedBall_ >= 0 && balls_[squeezedBall_].sensor == i) || ofGetElapsedTimeMillis() < holdUntilMs_[i];
@@ -101,7 +101,7 @@ void DeviceView::update(float dtSeconds, bool simulating, SensorSimulator & simu
 	}
 
 	if (simulating) {
-		const AccelSample & current = simulator.accel();
+		const MotionSample & current = simulator.motion();
 		bool setElsewhere = current.x != lastWrittenAccel_.x || current.y != lastWrittenAccel_.y || current.z != lastWrittenAccel_.z;
 		if (orientationChanged_) {
 			// The accelerometer measures "up" (the reaction to gravity) in device
@@ -112,7 +112,7 @@ void DeviceView::update(float dtSeconds, bool simulating, SensorSimulator & simu
 		} else if (setElsewhere) {
 			orientTo(current); // tilted remotely (OSC): show it
 		}
-		lastWrittenAccel_ = simulator.accel();
+		lastWrittenAccel_ = simulator.motion();
 		// Only write levels that changed, so the "squeeze by hand" sliders keep
 		// working for balls that are not being pressed here.
 		for (int i = 0; i < kNumSensors; ++i) {
@@ -246,7 +246,8 @@ void DeviceView::drawOverlay(const ControlInputs & inputs) {
 	std::snprintf(text, sizeof(text), "tilt x %.2f y %.2f any %.2f", inputs.get(ModSource::TiltX),
 		inputs.get(ModSource::TiltY), inputs.get(ModSource::Tilt));
 	ofDrawBitmapString(text, rect_.x + 8, rect_.getBottom() - 38);
-	std::snprintf(text, sizeof(text), "shake %.2f", inputs.get(ModSource::Shake));
+	std::snprintf(text, sizeof(text), "shake %.2f spin %.2f twist %.2f", inputs.get(ModSource::Shake),
+		inputs.get(ModSource::Spin), inputs.get(ModSource::Twist));
 	ofDrawBitmapString(text, rect_.x + 8, rect_.getBottom() - 24);
 	ofSetColor(170);
 	ofDrawBitmapString(!simulating_ ? "live sensors" : tiltEnabled_ ? "hold ball: squeeze  drag: tilt" : "hold ball: squeeze  (no gyro)",

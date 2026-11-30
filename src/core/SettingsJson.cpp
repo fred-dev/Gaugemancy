@@ -218,6 +218,10 @@ Json toJson(const ProfileSettings & p) {
 		{ "shakeSensitivity", p.motion.shakeSensitivity },
 		{ "shakeReleaseMs", p.motion.shakeReleaseMs },
 		{ "calibrationFrames", p.motion.calibrationFrames },
+		{ "gyroTimeMs", p.motion.gyroTimeMs },
+		{ "spinRangeDps", p.motion.spinRangeDps },
+		{ "twistRangeDps", p.motion.twistRangeDps },
+		{ "gyroDeadzoneDps", p.motion.gyroDeadzoneDps },
 	};
 	j["audio"] = {
 		{ "sampleRate", p.audio.sampleRate },
@@ -255,9 +259,26 @@ Json toJson(const ProfileSettings & p) {
 		{ "clickTimeoutMs", p.hardware.clickTimeoutMs },
 		{ "longPressQuits", p.hardware.longPressQuits },
 		{ "shutdownOnQuit", p.hardware.shutdownOnQuit },
-		{ "accelerometer", p.hardware.accelerometer },
-		{ "i2cBus", p.hardware.i2cBus },
-		{ "accelAddress", p.hardware.accelAddress },
+		{ "i2c", {
+			{ "enabled", p.hardware.i2c.enabled },
+			{ "bus", p.hardware.i2c.bus },
+			{ "display", p.hardware.i2c.display },
+			{ "motionSensor", p.hardware.i2c.motionSensor },
+			{ "displayAddress", p.hardware.i2c.displayAddress },
+			{ "knobAddress", p.hardware.i2c.knobAddress },
+			{ "imuAddress", p.hardware.i2c.imuAddress },
+			{ "accelRangeG", p.hardware.i2c.accelRangeG },
+			{ "gyroRangeDps", p.hardware.i2c.gyroRangeDps },
+			{ "imuRateHz", p.hardware.i2c.imuRateHz },
+		} },
+		{ "panel", {
+			{ "brightness", p.hardware.panel.brightness },
+			{ "dimSeconds", p.hardware.panel.dimSeconds },
+			{ "sleepSeconds", p.hardware.panel.sleepSeconds },
+			{ "knobReverse", p.hardware.panel.knobReverse },
+			{ "flip", p.hardware.panel.flip },
+			{ "lockHome", p.hardware.panel.lockHome },
+		} },
 	};
 	j["osc"] = {
 		{ "telemetry", p.osc.telemetry },
@@ -268,6 +289,13 @@ Json toJson(const ProfileSettings & p) {
 		{ "telemetryRateHz", p.osc.telemetryRateHz },
 	};
 	j["narration"] = toJson(p.narration);
+	return j;
+}
+
+Json toJson(const ProfileState & state) {
+	Json j;
+	j["version"] = kSettingsVersion;
+	j["lastPreset"] = state.lastPreset;
 	return j;
 }
 
@@ -492,6 +520,10 @@ ProfileSettings profileFromJson(const Json & json, Warnings & warnings) {
 	m.read("shakeSensitivity", p.motion.shakeSensitivity, 0.01f, 8.0f);
 	m.read("shakeReleaseMs", p.motion.shakeReleaseMs, 1.0f, 5000.0f);
 	m.read("calibrationFrames", p.motion.calibrationFrames, 1, 1000);
+	m.read("gyroTimeMs", p.motion.gyroTimeMs, 10.0f, 10000.0f);
+	m.read("spinRangeDps", p.motion.spinRangeDps, 10.0f, 2000.0f);
+	m.read("twistRangeDps", p.motion.twistRangeDps, 10.0f, 2000.0f);
+	m.read("gyroDeadzoneDps", p.motion.gyroDeadzoneDps, 0.0f, 100.0f);
 
 	Reader a(r.raw("audio"), "audio", warnings);
 	a.read("sampleRate", p.audio.sampleRate, 8000, 192000);
@@ -537,9 +569,27 @@ ProfileSettings profileFromJson(const Json & json, Warnings & warnings) {
 	h.read("clickTimeoutMs", p.hardware.clickTimeoutMs, 50, 2000);
 	h.read("longPressQuits", p.hardware.longPressQuits);
 	h.read("shutdownOnQuit", p.hardware.shutdownOnQuit);
-	h.read("accelerometer", p.hardware.accelerometer);
-	h.read("i2cBus", p.hardware.i2cBus);
-	h.read("accelAddress", p.hardware.accelAddress, 0, 127);
+	// Before the I2C screen: "accelerometer" / "accelAddress" (an LIS3DH, no
+	// longer supported) are ignored; the bus path is kept.
+	h.read("i2cBus", p.hardware.i2c.bus);
+	Reader i2c(h.raw("i2c"), "hardware.i2c", warnings);
+	i2c.read("enabled", p.hardware.i2c.enabled);
+	i2c.read("bus", p.hardware.i2c.bus);
+	i2c.read("display", p.hardware.i2c.display);
+	i2c.read("motionSensor", p.hardware.i2c.motionSensor);
+	i2c.read("displayAddress", p.hardware.i2c.displayAddress, 0x03, 0x77);
+	i2c.read("knobAddress", p.hardware.i2c.knobAddress, 0x03, 0x77);
+	i2c.read("imuAddress", p.hardware.i2c.imuAddress, 0x03, 0x77);
+	i2c.read("accelRangeG", p.hardware.i2c.accelRangeG, 2, 16);
+	i2c.read("gyroRangeDps", p.hardware.i2c.gyroRangeDps, 125, 2000);
+	i2c.read("imuRateHz", p.hardware.i2c.imuRateHz, 12, 1660);
+	Reader panel(h.raw("panel"), "hardware.panel", warnings);
+	panel.read("brightness", p.hardware.panel.brightness, 0, 4);
+	panel.read("dimSeconds", p.hardware.panel.dimSeconds, 0, 3600);
+	panel.read("sleepSeconds", p.hardware.panel.sleepSeconds, 0, 36000);
+	panel.read("knobReverse", p.hardware.panel.knobReverse);
+	panel.read("flip", p.hardware.panel.flip);
+	panel.read("lockHome", p.hardware.panel.lockHome);
 
 	Reader o(r.raw("osc"), "osc", warnings);
 	o.read("telemetry", p.osc.telemetry);
@@ -553,6 +603,13 @@ ProfileSettings profileFromJson(const Json & json, Warnings & warnings) {
 		p.narration = narrationFromJson(r.raw("narration"), "narration", warnings);
 	}
 	return p;
+}
+
+ProfileState stateFromJson(const Json & json, Warnings & warnings) {
+	ProfileState state;
+	Reader r(json, "state", warnings);
+	r.read("lastPreset", state.lastPreset, 0, 10000);
+	return state;
 }
 
 RootSettings rootFromJson(const Json & json, Warnings & warnings) {

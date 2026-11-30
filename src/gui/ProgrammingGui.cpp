@@ -77,6 +77,9 @@ std::vector<std::string> curveNames() {
 }
 
 const std::vector<std::string> kAxisIds = { "+z", "-z", "+x", "-x", "+y", "-y" };
+const std::vector<int> kAccelRanges = { 2, 4, 8, 16 };
+const std::vector<int> kGyroRanges = { 125, 250, 500, 1000, 2000 };
+const std::vector<int> kImuRates = { 52, 104, 208 };
 
 std::vector<std::string> sourceTypeNames() {
 	std::vector<std::string> names;
@@ -322,7 +325,8 @@ void ProgrammingGui::drawTopBar() {
 	ImGui::TextUnformatted((instrument_.preset().name + (instrument_.audio().isFading() ? "  (crossfading)" : "")).c_str());
 
 	// Right-aligned: files and the two occasional panels, always in this order.
-	const char * labels[] = { "Save all (F12)", "Save preset", "Reload (discard edits)", "Settings (F7)", "Log (F10)" };
+	const char * labels[] = { "Save all (F12)", "Save preset", "Reload (discard edits)", "Settings (F7)", "Log (F10)",
+		"Screen" };
 	float width = 0.0f;
 	for (const char * label : labels) width += buttonWidth(label);
 	ImGui::SameLine(std::max(ImGui::GetWindowWidth() - width - ImGui::GetStyle().WindowPadding.x, ImGui::GetCursorPosX()));
@@ -343,7 +347,74 @@ void ProgrammingGui::drawTopBar() {
 		showLog_ = !showLog_;
 		showSettings_ = false;
 	}
+	ImGui::SameLine();
+	if (selectableButton(labels[5], showScreen_, ImVec2(0, 0))) showScreen_ = !showScreen_;
+	if (ImGui::IsItemHovered()) ImGui::SetTooltip("The instrument's own screen and knob (live preview)");
 	panels_.end();
+}
+
+void ProgrammingGui::drawScreenPreview() {
+	PanelController & panel = instrument_.panelUi();
+	panel.setPreviewVisible(showScreen_);
+	if (!showScreen_) return;
+	constexpr float kScale = 3.0f;
+	ImGui::SetNextWindowPos(ImVec2(ofGetWidth() * 0.5f - 200.0f, ofGetHeight() * 0.3f), ImGuiCond_FirstUseEver);
+	if (!ImGui::Begin("Instrument screen", &showScreen_, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse)) {
+		ImGui::End();
+		return;
+	}
+	const MonoCanvas & canvas = panel.canvas();
+	ImVec2 origin = ImGui::GetCursorScreenPos();
+	ImVec2 size(MonoCanvas::kWidth * kScale, MonoCanvas::kHeight * kScale);
+	ImDrawList * draw = ImGui::GetWindowDrawList();
+	draw->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), IM_COL32(8, 10, 14, 255));
+	const ImU32 lit = IM_COL32(150, 215, 255, 255);
+	for (int y = 0; y < MonoCanvas::kHeight; ++y) {
+		// One rectangle per run of lit pixels.
+		for (int x = 0; x < MonoCanvas::kWidth;) {
+			if (!canvas.pixelAt(x, y)) {
+				++x;
+				continue;
+			}
+			int end = x;
+			while (end < MonoCanvas::kWidth && canvas.pixelAt(end, y)) ++end;
+			draw->AddRectFilled(ImVec2(origin.x + x * kScale, origin.y + y * kScale),
+				ImVec2(origin.x + end * kScale - 0.5f, origin.y + (y + 1) * kScale - 0.5f), lit);
+			x = end;
+		}
+	}
+	ImGui::InvisibleButton("##screen", size);
+	uint64_t now = ofGetElapsedTimeMillis();
+	PanelInput input;
+	if (ImGui::IsItemHovered()) {
+		float wheel = ImGui::GetIO().MouseWheel;
+		if (wheel != 0.0f) input.turns = wheel < 0.0f ? 1 : -1; // wheel down = clockwise = next
+		ImGui::SetTooltip("wheel: turn the knob, click / hold: push");
+	}
+	if (ImGui::IsItemActivated()) input.push = true;
+	if (ImGui::IsItemActive()) panel.holdKnobUntil(now + 40);
+
+	if (ImGui::ArrowButton("##left", ImGuiDir_Left)) input.turns -= 1;
+	ImGui::SameLine();
+	if (ImGui::ArrowButton("##right", ImGuiDir_Right)) input.turns += 1;
+	ImGui::SameLine();
+	if (ImGui::Button("push")) {
+		input.push = true;
+		panel.holdKnobUntil(now + 60);
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("hold 1 s")) {
+		input.push = true;
+		panel.holdKnobUntil(now + 1200);
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("back")) input.back = true;
+	ImGui::SameLine();
+	if (ImGui::Button("confirm")) input.confirm = true;
+	if (input.any()) panel.inject(input);
+	const I2cPanel * i2c = instrument_.i2c();
+	ImGui::TextDisabled("%s", i2c != nullptr ? "also shown on the instrument's screen" : "preview only (no I2C screen here)");
+	ImGui::End();
 }
 
 // ================================================================== bottom bar
@@ -381,9 +452,11 @@ void ProgrammingGui::drawSensorsPanel() {
 	SensorSimulator & sim = instrument_.simulator();
 	const ControlInputs & inputs = instrument_.inputs();
 	const ImU32 live = ImGui::GetColorU32(ImVec4(0.2f, 0.75f, 0.95f, 0.55f));
-	const char * extraNames[] = { "all", "tx", "ty", "tilt", "shk" };
-	const ModSource extras[] = { ModSource::Total, ModSource::TiltX, ModSource::TiltY, ModSource::Tilt, ModSource::Shake };
-	const int columns = kNumSensors + 5;
+	const char * extraNames[] = { "all", "tx", "ty", "tilt", "shk", "spin", "twst" };
+	const ModSource extras[] = { ModSource::Total, ModSource::TiltX, ModSource::TiltY, ModSource::Tilt, ModSource::Shake,
+		ModSource::Spin, ModSource::Twist };
+	constexpr int kExtras = 7;
+	const int columns = kNumSensors + kExtras;
 
 	if (ImGui::BeginTable("sensors", columns, ImGuiTableFlags_SizingStretchSame)) {
 		float barH = std::max(ImGui::GetContentRegionAvail().y - ImGui::GetTextLineHeightWithSpacing() - 8.0f, 40.0f);
@@ -400,7 +473,7 @@ void ProgrammingGui::drawSensorsPanel() {
 			overlayLevel(inputs.sensor(i), live);
 			ImGui::PopID();
 		}
-		for (int i = 0; i < 5; ++i) {
+		for (int i = 0; i < kExtras; ++i) {
 			ImGui::TableNextColumn();
 			ImGui::Dummy(ImVec2(ImGui::GetContentRegionAvail().x, barH));
 			bool available = inputs.motionAvailable || !isMotionSource(extras[i]);
@@ -775,11 +848,16 @@ void ProgrammingGui::drawProfileSection() {
 
 	// Master switch, always visible: an instrument without the gyro has no
 	// tilt or shake, so those sources disappear everywhere when this is off.
-	builder_.toggle("Has gyro (tilt and shake sensors)", p.motion.enabled, changed);
+	builder_.toggle("Has gyro (tilt, shake, spin and twist)", p.motion.enabled, changed);
 	if (!p.motion.enabled) {
 		ImGui::SameLine();
-		ImGui::TextDisabled("off: tilt and shake cannot be chosen, and anything mapped to them keeps its fixed value");
+		ImGui::TextDisabled("off: the motion sources cannot be chosen, and anything mapped to them keeps its fixed value");
 	}
+	// Second master switch: the I2C bus of the Pi (screen, knob, motion sensor).
+	builder_.toggle("I2C screen + motion sensor fitted (Pi)", p.hardware.i2c.enabled);
+	ImGui::SameLine();
+	ImGui::TextDisabled(p.hardware.i2c.enabled ? "on: the Pi opens the screen, knob and LSM6DS3TR-C (takes effect on reload)"
+											   : "off: nothing on the I2C bus is opened (units without this hardware)");
 	ImGui::Separator();
 
 	if (builder_.group("Switch / new profile", false)) {
@@ -843,7 +921,14 @@ void ProgrammingGui::drawProfileSection() {
 		builder_.floatSlider("tilt smoothing (ms)", p.motion.smoothingMs, 0.0f, 1000.0f, changed);
 		builder_.floatSlider("shake sensitivity (g)", p.motion.shakeSensitivity, 0.05f, 4.0f, changed);
 		builder_.floatSlider("shake release (ms)", p.motion.shakeReleaseMs, 10.0f, 3000.0f, changed);
+		builder_.label("gyroscope (LSM6DS3TR-C)");
+		builder_.floatSlider("gyro tilt correction (ms)", p.motion.gyroTimeMs, 50.0f, 5000.0f, changed);
+		builder_.floatSlider("spin range (deg/s)", p.motion.spinRangeDps, 30.0f, 1000.0f, changed);
+		builder_.floatSlider("twist range (deg/s)", p.motion.twistRangeDps, 30.0f, 1000.0f, changed);
+		builder_.floatSlider("gyro dead zone (deg/s)", p.motion.gyroDeadzoneDps, 0.0f, 30.0f, changed);
 		if (builder_.button("set level now (recalibrate)")) instrument_.recalibrate();
+		ImGui::SameLine();
+		if (builder_.button("zero gyro")) instrument_.zeroGyro();
 		ImGui::EndDisabled();
 		builder_.endGroup();
 	}
@@ -928,6 +1013,37 @@ void ProgrammingGui::drawProfileSection() {
 		builder_.endGroup();
 	}
 
+	if (builder_.group("Screen, knob and motion sensor (I2C, Pi)", false)) {
+		I2cSettings & i2c = p.hardware.i2c;
+		PanelSettings & panel = p.hardware.panel;
+		builder_.toggle("I2C on (master switch)", i2c.enabled);
+		ImGui::BeginDisabled(!i2c.enabled);
+		builder_.text("bus", i2c.bus);
+		builder_.toggle("screen + knob board fitted", i2c.display);
+		builder_.toggle("motion sensor fitted", i2c.motionSensor);
+		builder_.intSlider("screen address", i2c.displayAddress, 0x03, 0x77);
+		builder_.intSlider("knob board address", i2c.knobAddress, 0x03, 0x77);
+		builder_.intSlider("motion sensor address", i2c.imuAddress, 0x03, 0x77);
+		int accelIndex = std::max(0, static_cast<int>(std::find(kAccelRanges.begin(), kAccelRanges.end(), i2c.accelRangeG) - kAccelRanges.begin()) % 4);
+		if (builder_.choice("accel range", accelIndex, { "2 g", "4 g", "8 g", "16 g" })) i2c.accelRangeG = kAccelRanges[accelIndex];
+		int gyroIndex = std::max(0, static_cast<int>(std::find(kGyroRanges.begin(), kGyroRanges.end(), i2c.gyroRangeDps) - kGyroRanges.begin()) % 5);
+		if (builder_.choice("gyro range", gyroIndex, { "125 deg/s", "250 deg/s", "500 deg/s", "1000 deg/s", "2000 deg/s" })) {
+			i2c.gyroRangeDps = kGyroRanges[gyroIndex];
+		}
+		int rateIndex = std::max(0, static_cast<int>(std::find(kImuRates.begin(), kImuRates.end(), i2c.imuRateHz) - kImuRates.begin()) % 3);
+		if (builder_.choice("motion read rate", rateIndex, { "52 Hz", "104 Hz", "208 Hz" })) i2c.imuRateHz = kImuRates[rateIndex];
+		builder_.label("screen");
+		builder_.intSlider("brightness (0-4)", panel.brightness, 0, 4);
+		builder_.intSlider("dim after (s, 0 = never)", panel.dimSeconds, 0, 600);
+		builder_.intSlider("off after (s, 0 = never)", panel.sleepSeconds, 0, 3600);
+		builder_.toggle("knob reversed", panel.knobReverse);
+		builder_.toggle("screen upside down", panel.flip);
+		builder_.toggle("lock the home screen (hold the knob for the menu)", panel.lockHome);
+		ImGui::EndDisabled();
+		builder_.label("Bus and address changes take effect on Reload or restart. Preview: Screen (top right).");
+		builder_.endGroup();
+	}
+
 	if (builder_.group("Network (OSC)", false)) {
 		builder_.toggle("accept commands", p.osc.control);
 		builder_.intSlider("command port", p.osc.controlPort, 1024, 65535);
@@ -961,7 +1077,7 @@ void ProgrammingGui::update() {
 		// The meter reads single samples: hold the peak briefly so it is readable.
 		meterPeak_[ch] = std::max(std::fabs(instrument_.audio().masterMeter(ch)), meterPeak_[ch] * 0.92f);
 	}
-	deviceView_.update(dt, simulating, instrument_.simulator(), instrument_.lastAccel());
+	deviceView_.update(dt, simulating, instrument_.simulator(), instrument_.lastMotion());
 	if (presetRequest_ >= 0) {
 		if (presetRequest_ != instrument_.presetIndex()) {
 			instrument_.selectPreset(presetRequest_);
@@ -1014,6 +1130,7 @@ void ProgrammingGui::draw() {
 		drawEffectsPanel();
 	}
 	drawBottomBar();
+	drawScreenPreview();
 	gui_.end();
 	gui_.draw();
 }

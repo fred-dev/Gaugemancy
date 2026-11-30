@@ -9,9 +9,11 @@
 // through exactly the same calibration/normalisation path as live input.
 //
 // File format (one header line, then one line per control frame):
-//   time_ms,s1,s2,s3,s4,s5,s6[,ax,ay,az]
-//   0,212,198,240,205,220,190,0.01,-0.02,0.98
-// s1..s6 are raw ADC values (0..1023); ax..az (optional) are in g.
+//   time_ms,s1,s2,s3,s4,s5,s6[,ax,ay,az[,gx,gy,gz]]
+//   0,212,198,240,205,220,190,0.01,-0.02,0.98,0.4,-1.2,0.1
+// s1..s6 are raw ADC values (0..1023); ax..az (optional) are in g, gx..gz
+// (optional, only with a gyro) in degrees per second. Older files without
+// the gyro columns still play.
 // Lines starting with '#' are comments.
 // -----------------------------------------------------------------------------
 
@@ -27,13 +29,13 @@ namespace gm {
 struct RecordedFrame {
 	uint64_t timeMs = 0;
 	RawSensorFrame raw {};
-	AccelSample accel;
+	MotionSample motion;
 };
 
 class SensorRecorder {
 public:
 	bool open(const std::string & path, std::string & error);
-	void write(uint64_t timeMs, const RawSensorFrame & raw, const AccelSample & accel);
+	void write(uint64_t timeMs, const RawSensorFrame & raw, const MotionSample & motion);
 	void close();
 	bool isOpen() const { return out_.is_open(); }
 

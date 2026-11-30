@@ -7,6 +7,16 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		"CD56D041-E4A9-4E25-A1C7-D4F0855F9655" /* Ssd1306.cpp in Sources */ = {isa = PBXBuildFile; fileRef = "D3BE3EB1-9ACA-4B84-B6FA-F24D76C1389A" /* Ssd1306.cpp */; };
+		"22AA3E3B-3F38-470E-81B6-E765E3F5649C" /* Lsm6ds3trc.cpp in Sources */ = {isa = PBXBuildFile; fileRef = "B8A5FFC1-301E-49B8-88C8-5CC18F60EC90" /* Lsm6ds3trc.cpp */; };
+		"4F297F11-AD88-4152-8FAC-32146C2729CC" /* KnobBoard.cpp in Sources */ = {isa = PBXBuildFile; fileRef = "643193CC-DAED-4798-9C29-3C3DDFD6F4E1" /* KnobBoard.cpp */; };
+		"C24B9FF5-E5B0-48C7-ACF1-66C3C9C2F3DB" /* I2cBus.cpp in Sources */ = {isa = PBXBuildFile; fileRef = "694014CD-5FB0-4F18-B466-F72116B868CC" /* I2cBus.cpp */; };
+		"78775B09-7F06-4281-99C6-BD21A33C9423" /* I2cPanel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = "D4911667-68C4-4CBA-A788-6E102BAF9D10" /* I2cPanel.cpp */; };
+		"8EC068D4-7608-4E13-A01F-156FB4819A6B" /* SystemInfo.cpp in Sources */ = {isa = PBXBuildFile; fileRef = "3561E819-C363-4DCF-9794-B92A378B38E7" /* SystemInfo.cpp */; };
+		"7187006E-007E-4D68-A6C3-B19287B1EED4" /* PanelController.cpp in Sources */ = {isa = PBXBuildFile; fileRef = "F8DA4B93-37EE-4FBE-B50E-6A2FFCB4174C" /* PanelController.cpp */; };
+		"6D963C5B-DE4F-472F-ABC6-BD20D94E7CFB" /* PanelMenu.cpp in Sources */ = {isa = PBXBuildFile; fileRef = "E2653F8C-79B9-4CCF-9AAC-44148FD32736" /* PanelMenu.cpp */; };
+		"B4EE6352-06CB-4C30-9AD8-F53F460C3218" /* MonoCanvas.cpp in Sources */ = {isa = PBXBuildFile; fileRef = "A9CA8B18-45CD-4C84-94D2-909CE2DB6E88" /* MonoCanvas.cpp */; };
+		"73DBF7B5-DB1C-4461-99AD-DA1A38AA7BB9" /* BackgroundJobs.cpp in Sources */ = {isa = PBXBuildFile; fileRef = "05D7E939-7299-4731-A4D0-6F4A60C18DDD" /* BackgroundJobs.cpp */; };
 		"0073F012-301A-49FF-87F5-96EDCFFFB900" /* Bitcruncher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = "F916F34A-3527-437D-B201-61946ED5895F" /* Bitcruncher.cpp */; };
 		"03671E49-680E-4982-9B0F-42587F9027AA" /* SoftClip.cpp in Sources */ = {isa = PBXBuildFile; fileRef = "B8676A9D-DCCE-47E1-BA5E-7128A673F584" /* SoftClip.cpp */; };
 		"04887C7A-31F4-4C85-84F2-F1D097F213EF" /* EnvelopeFollower.cpp in Sources */ = {isa = PBXBuildFile; fileRef = "E94B3888-0422-40DF-AB8C-A769FDEFF8D0" /* EnvelopeFollower.cpp */; };
@@ -281,6 +291,28 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		"343A90FE-2B16-4893-8A8C-BA6ADD973C16" /* Ssd1306.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = Ssd1306.h; path = "i2c/Ssd1306.h"; sourceTree = "<group>"; };
+		"D3BE3EB1-9ACA-4B84-B6FA-F24D76C1389A" /* Ssd1306.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Ssd1306.cpp; path = "i2c/Ssd1306.cpp"; sourceTree = "<group>"; };
+		"6484A677-9C01-4B50-A63E-0E9F51375569" /* Lsm6ds3trc.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = Lsm6ds3trc.h; path = "i2c/Lsm6ds3trc.h"; sourceTree = "<group>"; };
+		"B8A5FFC1-301E-49B8-88C8-5CC18F60EC90" /* Lsm6ds3trc.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Lsm6ds3trc.cpp; path = "i2c/Lsm6ds3trc.cpp"; sourceTree = "<group>"; };
+		"1A47E764-222A-48A5-AC3D-A9B875F01F58" /* KnobBoard.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = KnobBoard.h; path = "i2c/KnobBoard.h"; sourceTree = "<group>"; };
+		"643193CC-DAED-4798-9C29-3C3DDFD6F4E1" /* KnobBoard.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = KnobBoard.cpp; path = "i2c/KnobBoard.cpp"; sourceTree = "<group>"; };
+		"3AC366A0-D2B4-41C2-887C-5221BA593F0B" /* I2cBus.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = I2cBus.h; path = "i2c/I2cBus.h"; sourceTree = "<group>"; };
+		"694014CD-5FB0-4F18-B466-F72116B868CC" /* I2cBus.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = I2cBus.cpp; path = "i2c/I2cBus.cpp"; sourceTree = "<group>"; };
+		"7F52F932-FF45-43D9-BD39-4D02F9566EE5" /* I2cPanel.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = I2cPanel.h; path = I2cPanel.h; sourceTree = "<group>"; };
+		"D4911667-68C4-4CBA-A788-6E102BAF9D10" /* I2cPanel.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = I2cPanel.cpp; path = I2cPanel.cpp; sourceTree = "<group>"; };
+		"95600B56-3524-4EF6-9667-DDF5850CE087" /* SystemInfo.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = SystemInfo.h; path = SystemInfo.h; sourceTree = "<group>"; };
+		"3561E819-C363-4DCF-9794-B92A378B38E7" /* SystemInfo.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = SystemInfo.cpp; path = SystemInfo.cpp; sourceTree = "<group>"; };
+		"175D17DA-2F6D-4EC4-AE5C-CAB60EF4D559" /* PanelController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = PanelController.h; path = PanelController.h; sourceTree = "<group>"; };
+		"F8DA4B93-37EE-4FBE-B50E-6A2FFCB4174C" /* PanelController.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = PanelController.cpp; path = PanelController.cpp; sourceTree = "<group>"; };
+		"C621E6D4-69C7-4B2E-9B2B-55542765525D" /* PanelMenu.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = PanelMenu.h; path = PanelMenu.h; sourceTree = "<group>"; };
+		"E2653F8C-79B9-4CCF-9AAC-44148FD32736" /* PanelMenu.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = PanelMenu.cpp; path = PanelMenu.cpp; sourceTree = "<group>"; };
+		"BD49EAD9-EE34-4882-B180-F30D68D5B2C0" /* PanelInput.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = PanelInput.h; path = PanelInput.h; sourceTree = "<group>"; };
+		"30C7211B-11EA-4BAF-9FF0-0CBAD772C2E2" /* Font5x7.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = Font5x7.h; path = Font5x7.h; sourceTree = "<group>"; };
+		"C23D6DEF-C3A8-4C81-8242-DAB6A84CF4C5" /* MonoCanvas.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = MonoCanvas.h; path = MonoCanvas.h; sourceTree = "<group>"; };
+		"A9CA8B18-45CD-4C84-94D2-909CE2DB6E88" /* MonoCanvas.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = MonoCanvas.cpp; path = MonoCanvas.cpp; sourceTree = "<group>"; };
+		"E78AFBFB-4C0B-42AB-8E5D-B6B31A9DF0E0" /* BackgroundJobs.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = BackgroundJobs.h; path = BackgroundJobs.h; sourceTree = "<group>"; };
+		"05D7E939-7299-4731-A4D0-6F4A60C18DDD" /* BackgroundJobs.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = BackgroundJobs.cpp; path = BackgroundJobs.cpp; sourceTree = "<group>"; };
 		"001191FF-5076-4FFF-B454-E32784302203" /* MidiPads.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = MidiPads.h; sourceTree = "<group>"; };
 		"00A8BA55-15F4-460B-B906-57A7760C0FAD" /* SVF2.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = SVF2.h; sourceTree = "<group>"; };
 		"0179B9E5-0A44-46D2-B788-10C8B68271FF" /* BasiVerb.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = BasiVerb.cpp; sourceTree = "<group>"; };
@@ -996,6 +1028,14 @@
 				"C5C3F183-265D-4C3E-859B-0BC5F7DAEE7B" /* SensorProcessor.cpp */,
 				"25689CF0-41F7-4E07-8A99-73B470A021BE" /* SensorProcessor.h */,
 				"B9B6BAEB-EDD4-42D2-A704-CBBFFB10D2BE" /* SensorRecording.cpp */,
+				"C621E6D4-69C7-4B2E-9B2B-55542765525D" /* PanelMenu.h */,
+				"E2653F8C-79B9-4CCF-9AAC-44148FD32736" /* PanelMenu.cpp */,
+				"BD49EAD9-EE34-4882-B180-F30D68D5B2C0" /* PanelInput.h */,
+				"30C7211B-11EA-4BAF-9FF0-0CBAD772C2E2" /* Font5x7.h */,
+				"C23D6DEF-C3A8-4C81-8242-DAB6A84CF4C5" /* MonoCanvas.h */,
+				"A9CA8B18-45CD-4C84-94D2-909CE2DB6E88" /* MonoCanvas.cpp */,
+				"E78AFBFB-4C0B-42AB-8E5D-B6B31A9DF0E0" /* BackgroundJobs.h */,
+				"05D7E939-7299-4731-A4D0-6F4A60C18DDD" /* BackgroundJobs.cpp */,
 				"A6225361-7645-4D5C-8850-1E8046FBC884" /* SensorRecording.h */,
 				"C576BC08-3005-4BC5-87C7-12691B98D74E" /* SensorSimulator.cpp */,
 				"F411B5C8-FA62-4FF4-8AC6-C56EB8CD29AB" /* SensorSimulator.h */,
@@ -1680,6 +1720,10 @@
 				"5A074F50-1780-45CD-9C72-42438D72A1F1" /* Diagnostics.h */,
 				"81611358-2A04-4F74-8F13-3F4219A6AF7B" /* FramePacer.h */,
 				"F0DF66FF-4EC1-49EA-865B-C25B79D42DEF" /* Instrument.cpp */,
+				"F8DA4B93-37EE-4FBE-B50E-6A2FFCB4174C" /* PanelController.cpp */,
+				"95600B56-3524-4EF6-9667-DDF5850CE087" /* SystemInfo.h */,
+				"3561E819-C363-4DCF-9794-B92A378B38E7" /* SystemInfo.cpp */,
+				"175D17DA-2F6D-4EC4-AE5C-CAB60EF4D559" /* PanelController.h */,
 				"D3A29802-7E7F-40D3-8892-85F9F2896C55" /* Instrument.h */,
 				"1CEC2690-56B0-4FDD-9C8B-4F552D743DBE" /* RemoteControl.cpp */,
 				"FDCD1B6E-0991-44D3-A2DD-7310DD8A6BAB" /* RemoteControl.h */,
@@ -2003,6 +2047,16 @@
 			children = (
 				"0F5C6EE0-0AAB-4AA8-9E19-A15CAFD94B1C" /* ControlPanel.cpp */,
 				"7E097844-DDBB-4D99-BA33-794F38C27665" /* ControlPanel.h */,
+				"343A90FE-2B16-4893-8A8C-BA6ADD973C16" /* Ssd1306.h */,
+				"D3BE3EB1-9ACA-4B84-B6FA-F24D76C1389A" /* Ssd1306.cpp */,
+				"6484A677-9C01-4B50-A63E-0E9F51375569" /* Lsm6ds3trc.h */,
+				"B8A5FFC1-301E-49B8-88C8-5CC18F60EC90" /* Lsm6ds3trc.cpp */,
+				"1A47E764-222A-48A5-AC3D-A9B875F01F58" /* KnobBoard.h */,
+				"643193CC-DAED-4798-9C29-3C3DDFD6F4E1" /* KnobBoard.cpp */,
+				"3AC366A0-D2B4-41C2-887C-5221BA593F0B" /* I2cBus.h */,
+				"694014CD-5FB0-4F18-B466-F72116B868CC" /* I2cBus.cpp */,
+				"7F52F932-FF45-43D9-BD39-4D02F9566EE5" /* I2cPanel.h */,
+				"D4911667-68C4-4CBA-A788-6E102BAF9D10" /* I2cPanel.cpp */,
 				"764B4958-1DB3-42D5-8CC9-8C0A917F7B56" /* SensorSource.cpp */,
 				"C49B77BF-0A9F-42FA-9D3B-72A1D0A74D04" /* SensorSource.h */,
 			);
@@ -2379,6 +2433,16 @@
 				E4B69E210A3A1BDC003C02F2 /* ofApp.cpp in Sources */,
 				"DDD66288-80C5-483A-B96A-9D6AE16F8614" /* Diagnostics.cpp in Sources */,
 				"6EAED35A-7AED-45F6-94B8-B41F0C51E4F7" /* Instrument.cpp in Sources */,
+				"CD56D041-E4A9-4E25-A1C7-D4F0855F9655" /* Ssd1306.cpp in Sources */,
+				"22AA3E3B-3F38-470E-81B6-E765E3F5649C" /* Lsm6ds3trc.cpp in Sources */,
+				"4F297F11-AD88-4152-8FAC-32146C2729CC" /* KnobBoard.cpp in Sources */,
+				"C24B9FF5-E5B0-48C7-ACF1-66C3C9C2F3DB" /* I2cBus.cpp in Sources */,
+				"78775B09-7F06-4281-99C6-BD21A33C9423" /* I2cPanel.cpp in Sources */,
+				"8EC068D4-7608-4E13-A01F-156FB4819A6B" /* SystemInfo.cpp in Sources */,
+				"7187006E-007E-4D68-A6C3-B19287B1EED4" /* PanelController.cpp in Sources */,
+				"6D963C5B-DE4F-472F-ABC6-BD20D94E7CFB" /* PanelMenu.cpp in Sources */,
+				"B4EE6352-06CB-4C30-9AD8-F53F460C3218" /* MonoCanvas.cpp in Sources */,
+				"73DBF7B5-DB1C-4461-99AD-DA1A38AA7BB9" /* BackgroundJobs.cpp in Sources */,
 				"266E1CD4-A433-4C9D-87C8-B117B2A90F0A" /* RemoteControl.cpp in Sources */,
 				"EA941ADE-DA07-41D4-AFDF-DEFBA51A28E6" /* AudioEngine.cpp in Sources */,
 				"0D1CFB0C-5761-492C-B780-AB49030A64B0" /* Effect.cpp in Sources */,

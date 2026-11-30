@@ -4,6 +4,9 @@
 #include "TestFramework.h"
 
 #include "core/AudioRates.h"
+#include "core/BackgroundJobs.h"
+#include "core/MonoCanvas.h"
+#include "core/PanelMenu.h"
 #include "core/ButtonClickDetector.h"
 #include "core/Crossfade.h"
 #include "core/Curve.h"
@@ -155,7 +158,7 @@ TEST(total_pressure_uses_denominator_and_clamps) {
 TEST(no_accelerometer_reads_level) {
 	SensorProcessor proc;
 	proc.setZeroPoints({});
-	ControlInputs in = proc.processNormalised({}, AccelSample {}, 0.01f);
+	ControlInputs in = proc.processNormalised({}, MotionSample {}, 0.01f);
 	CHECK_NEAR(in.get(ModSource::TiltX), 0.5f, 1e-6);
 	CHECK_NEAR(in.get(ModSource::Tilt), 0.0f, 1e-6);
 	CHECK_NEAR(in.get(ModSource::Shake), 0.0f, 1e-6);
@@ -531,10 +534,10 @@ TEST(recording_parses_lines) {
 	CHECK(!SensorPlayback::parseLine("# comment", f));
 	CHECK(SensorPlayback::parseLine("120,1,2,3,4,5,2000", f));
 	CHECK(f.timeMs == 120 && f.raw[0] == 1 && f.raw[5] == 1023);
-	CHECK(!f.accel.valid);
+	CHECK(!f.motion.valid);
 	CHECK(SensorPlayback::parseLine("0,1,2,3,4,5,6,0.1,0.2,0.9", f));
-	CHECK(f.accel.valid);
-	CHECK_NEAR(f.accel.z, 0.9f, 1e-6);
+	CHECK(f.motion.valid);
+	CHECK_NEAR(f.motion.z, 0.9f, 1e-6);
 }
 
 TEST(recording_round_trip_and_playback_timing) {
@@ -738,11 +741,11 @@ TEST(sensor_processor_reports_gyro_setting) {
 	motion.enabled = false;
 	SensorProcessor proc;
 	proc.configure(SensorSettings {}, motion);
-	ControlInputs in = proc.processNormalised({}, AccelSample { 0.5f, 0.0f, 0.8f, true }, 0.01f);
+	ControlInputs in = proc.processNormalised({}, MotionSample { 0.5f, 0.0f, 0.8f, true }, 0.01f);
 	CHECK(!in.motionAvailable);
 	motion.enabled = true;
 	proc.configure(SensorSettings {}, motion);
-	CHECK(proc.processNormalised({}, AccelSample {}, 0.01f).motionAvailable);
+	CHECK(proc.processNormalised({}, MotionSample {}, 0.01f).motionAvailable);
 }
 
 TEST(sample_rate_is_kept_when_supported_else_nearest) {
@@ -844,4 +847,403 @@ TEST(profile_json_keeps_preset_fade) {
 	Json j = toJson(p);
 	j["presetFadeMs"] = 999999;
 	CHECK(profileFromJson(j, w).presetFadeMs <= 10000);
+}
+
+// ============================================================ gyro + motion
+
+namespace {
+MotionSample gyroSample(const Vec3 & g, const Vec3 & rateDps) {
+	MotionSample m;
+	m.x = g.x;
+	m.y = g.y;
+	m.z = g.z;
+	m.valid = true;
+	m.gx = rateDps.x;
+	m.gy = rateDps.y;
+	m.gz = rateDps.z;
+	m.gyroValid = true;
+	return m;
+}
+} // namespace
+
+TEST(gyro_bias_is_measured_during_calibration_and_removed) {
+	MotionSettings s;
+	s.calibrationFrames = 10;
+	MotionProcessor m;
+	m.configure(s);
+	m.beginCalibration();
+	Vec3 bias { 0.8f, -3.0f, -2.0f }; // the offsets measured on the bench
+	for (int i = 0; i < 10; ++i) m.process(gyroSample({ 0, 0, 1 }, bias), 0.01f);
+	CHECK_NEAR(m.gyroBias().x, 0.8f, 1e-4);
+	CHECK_NEAR(m.gyroBias().y, -3.0f, 1e-4);
+	MotionOutput out;
+	for (int i = 0; i < 100; ++i) out = m.process(gyroSample({ 0, 0, 1 }, bias), 0.01f);
+	CHECK_NEAR(out.spin, 0.0f, 1e-6);   // a still instrument does not spin
+	CHECK_NEAR(out.twist, 0.5f, 1e-6);
+	CHECK_NEAR(out.tilt, 0.0f, 1e-3);   // and the bias does not tilt it
+}
+
+TEST(gyro_spin_and_twist_follow_rotation) {
+	MotionSettings s;
+	s.calibrationFrames = 1;
+	s.spinRangeDps = 200.0f;
+	s.twistRangeDps = 100.0f;
+	s.gyroDeadzoneDps = 0.0f;
+	MotionProcessor m;
+	m.configure(s);
+	m.beginCalibration();
+	m.process(gyroSample({ 0, 0, 1 }, {}), 0.01f);
+	// Turning around the vertical (+z up) at 50 deg/s: half the twist range one way.
+	MotionOutput out;
+	for (int i = 0; i < 5; ++i) out = m.process(gyroSample({ 0, 0, 1 }, { 0, 0, 50 }), 0.01f);
+	CHECK_NEAR(out.twist, 0.75f, 0.02);
+	CHECK_NEAR(out.spin, 0.25f, 0.02);
+	for (int i = 0; i < 5; ++i) out = m.process(gyroSample({ 0, 0, 1 }, { 0, 0, -50 }), 0.01f);
+	CHECK_NEAR(out.twist, 0.25f, 0.02);
+}
+
+TEST(gyro_tilt_follows_rotation_before_the_accelerometer) {
+	MotionSettings s;
+	s.calibrationFrames = 1;
+	s.deadzoneDegrees = 0.0f;
+	s.rangeDegrees = 90.0f;
+	s.gyroTimeMs = 100000.0f; // accelerometer correction practically off
+	MotionProcessor m;
+	m.configure(s);
+	m.beginCalibration();
+	m.process(gyroSample({ 0, 0, 1 }, {}), 0.01f);
+	m.process(gyroSample({ 0, 0, 1 }, {}), 0.01f);
+	// Rotate about -Y at 90 deg/s for 0.5 s (45 degrees) while the
+	// accelerometer still says level: the gyro alone carries the tilt.
+	MotionOutput out;
+	for (int i = 0; i < 50; ++i) out = m.process(gyroSample({ 0, 0, 1 }, { 0, -90, 0 }), 0.01f);
+	CHECK_NEAR(out.tilt, 0.5f, 0.03); // 45 of 90 degrees
+}
+
+TEST(gyro_free_samples_use_the_accelerometer_only) {
+	MotionSettings s;
+	s.calibrationFrames = 1;
+	s.deadzoneDegrees = 0.0f;
+	MotionProcessor m;
+	m.configure(s);
+	m.beginCalibration();
+	m.process(0, 0, 1, true, 0.01f);
+	MotionOutput out = settle(m, tiltedAboutY(30.0f));
+	CHECK(out.tilt > 0.5f);
+	CHECK_NEAR(out.spin, 0.0f, 1e-6);
+	CHECK_NEAR(out.twist, 0.5f, 1e-6);
+}
+
+TEST(motion_sources_unavailable_without_a_sensor) {
+	SensorProcessor proc;
+	proc.configure(SensorSettings {}, MotionSettings {});
+	proc.setMotionPresent(false);
+	ControlInputs in = proc.processNormalised({}, MotionSample {}, 0.01f);
+	CHECK(!in.isAvailable(ModSource::Spin));
+	CHECK(!in.isAvailable(ModSource::Twist));
+	CHECK(in.isAvailable(ModSource::Sensor1));
+	proc.setMotionPresent(true);
+	CHECK(proc.processNormalised({}, MotionSample {}, 0.01f).isAvailable(ModSource::Twist));
+	CHECK(modSourceFromId("spin") == ModSource::Spin);
+	CHECK(modSourceId(ModSource::Twist) == "twist");
+	CHECK(isMotionSource(ModSource::Spin));
+}
+
+TEST(recording_keeps_gyro_and_reads_old_files) {
+	RecordedFrame f;
+	CHECK(SensorPlayback::parseLine("10,1,2,3,4,5,6,0.1,0.2,0.9,5,-6,7", f));
+	CHECK(f.motion.gyroValid);
+	CHECK_NEAR(f.motion.gz, 7.0f, 1e-6);
+	RecordedFrame old;
+	CHECK(SensorPlayback::parseLine("10,1,2,3,4,5,6,0.1,0.2,0.9", old));
+	CHECK(old.motion.valid);
+	CHECK(!old.motion.gyroValid);
+}
+
+// =================================================================== I2C ---
+
+TEST(i2c_settings_round_trip_and_default_off) {
+	ProfileSettings p;
+	CHECK(!p.hardware.i2c.enabled); // units without the hardware: nothing opened
+	p.hardware.i2c.enabled = true;
+	p.hardware.i2c.imuAddress = 0x6B;
+	p.hardware.panel.brightness = 1;
+	p.hardware.panel.lockHome = false;
+	p.motion.spinRangeDps = 250.0f;
+	Warnings w;
+	ProfileSettings back = profileFromJson(toJson(p), w);
+	CHECK(w.empty());
+	CHECK(back.hardware.i2c.enabled);
+	CHECK(back.hardware.i2c.imuAddress == 0x6B);
+	CHECK(back.hardware.panel.brightness == 1);
+	CHECK(!back.hardware.panel.lockHome);
+	CHECK_NEAR(back.motion.spinRangeDps, 250.0f, 1e-6);
+	CHECK(!toJson(p)["hardware"].contains("accelAddress")); // the LIS3DH is gone
+}
+
+TEST(old_lis3dh_keys_are_ignored_but_the_bus_is_kept) {
+	Json j = toJson(ProfileSettings {});
+	j["hardware"].erase("i2c");
+	j["hardware"]["accelerometer"] = true;
+	j["hardware"]["accelAddress"] = 24;
+	j["hardware"]["i2cBus"] = "/dev/i2c-3";
+	Warnings w;
+	ProfileSettings p = profileFromJson(j, w);
+	CHECK(w.empty());
+	CHECK(!p.hardware.i2c.enabled);
+	CHECK(p.hardware.i2c.bus == "/dev/i2c-3");
+}
+
+TEST(profile_state_remembers_the_last_preset) {
+	namespace fs = std::filesystem;
+	fs::path dir = fs::temp_directory_path() / "gm_state_test";
+	fs::remove_all(dir);
+	fs::create_directories(dir / "P");
+	SettingsStore store(dir.string());
+	CHECK(store.loadState("P").lastPreset == 0); // no file yet
+	ProfileState state;
+	state.lastPreset = 4;
+	std::string error;
+	CHECK(store.saveState("P", state, error));
+	CHECK(store.loadState("P").lastPreset == 4);
+	fs::remove_all(dir);
+}
+
+TEST(background_jobs_run_in_order_and_replace_queued_duplicates) {
+	BackgroundJobs jobs;
+	std::vector<int> ran;
+	std::mutex m;
+	jobs.post("slow", [&] {
+		std::this_thread::sleep_for(std::chrono::milliseconds(30));
+		std::lock_guard<std::mutex> l(m);
+		ran.push_back(0);
+		return std::string();
+	});
+	for (int i = 1; i <= 5; ++i) {
+		jobs.post("state", [&, i] {
+			std::lock_guard<std::mutex> l(m);
+			ran.push_back(i);
+			return i == 5 ? std::string("last") : std::string();
+		}, "state");
+	}
+	jobs.waitIdle();
+	CHECK(ran.size() == 2);   // the slow one, then only the latest "state"
+	CHECK(ran.back() == 5);
+	auto results = jobs.takeResults();
+	CHECK(results.size() == 2);
+	CHECK(results.back().error == "last");
+}
+
+// ================================================================ screen ---
+
+TEST(canvas_pixels_text_and_pages) {
+	MonoCanvas c;
+	c.pixel(3, 9);
+	CHECK(c.pixelAt(3, 9));
+	CHECK(c.page(1)[3] == 0x02); // row 9 = page 1, bit 1
+	c.clear();
+	int x = c.text(0, 0, "A");
+	CHECK(x == MonoCanvas::kCharWidth);
+	bool any = false;
+	for (int y = 0; y < 8; ++y) for (int i = 0; i < 6; ++i) any = any || c.pixelAt(i, y);
+	CHECK(any);
+	CHECK(fitText("abcdef", 4) == "abc.");
+	CHECK(fitText("abc", 4) == "abc");
+}
+
+namespace {
+struct FakeHost : PanelHost {
+	int presets = 4;
+	int current = 0;
+	int queued = -1;
+	float device = 1.0f;
+	float preset = 1.0f;
+	bool calibratingNow = false;
+	int calibrations = 0;
+	int gyroZeros = 0;
+	int saves = 0;
+	int speaker = 0;
+	bool shutdown = false;
+	ControlInputs inputs;
+	PanelSettings panel;
+
+	int presetCount() const override { return presets; }
+	std::string presetName(int i) const override { return "Preset " + std::to_string(i + 1); }
+	int currentPreset() const override { return current; }
+	int queuedPreset() const override { return queued; }
+	bool presetFading() const override { return false; }
+	void choosePreset(int i) override { current = i; }
+	float deviceGain() const override { return device; }
+	void setDeviceGain(float g) override { device = g; }
+	float presetGain() const override { return preset; }
+	void setPresetGain(float g) override { preset = g; }
+	float outputLevel() const override { return 0.5f; }
+	const ControlInputs & controlInputs() const override { return inputs; }
+	RawSensorFrame rawSensors() const override { return {}; }
+	RawSensorFrame zeroPoints() const override { return {}; }
+	MotionSample motionSample() const override { return {}; }
+	bool motionPresent() const override { return true; }
+	void startCalibration() override { ++calibrations; calibratingNow = true; }
+	bool calibrating() const override { return calibratingNow; }
+	void startGyroCalibration() override { ++gyroZeros; }
+	bool calibratingGyro() const override { return false; }
+	std::string modeName() const override { return "granular"; }
+	bool narrationActive() const override { return false; }
+	void skipNarrationNow() override {}
+	void toggleSpeaker() override { ++speaker; }
+	PanelSettings & panelSettings() override { return panel; }
+	void saveSettings() override { ++saves; }
+	std::vector<std::string> statusLines() const override { return { "line" }; }
+	bool canShutDown() const override { return true; }
+	void shutDown() override { shutdown = true; }
+};
+
+struct MenuDriver {
+	PanelMenu menu;
+	FakeHost host;
+	uint64_t now = 1000;
+	bool held = false;
+
+	void step(PanelInput in, uint64_t ms = 10) {
+		now += ms;
+		in.pushDown = in.pushDown || held;
+		menu.update(in, now, host);
+	}
+	void turn(int n) { PanelInput in; in.turns = n; step(in); }
+	void push() {
+		PanelInput in;
+		in.push = true;
+		in.pushDown = true;
+		step(in);
+		step(PanelInput {}); // released
+	}
+	void hold(uint64_t ms) {
+		PanelInput in;
+		in.push = true;
+		in.pushDown = true;
+		step(in);
+		held = true;
+		for (uint64_t t = 0; t < ms; t += 10) step(PanelInput {});
+		held = false;
+		step(PanelInput {});
+	}
+	void back() { PanelInput in; in.back = true; step(in); }
+};
+} // namespace
+
+TEST(menu_home_is_locked_until_the_knob_is_held) {
+	MenuDriver d;
+	d.step(PanelInput {});
+	d.turn(3);
+	d.push();
+	CHECK(d.menu.screen() == PanelMenu::Screen::Home); // turning and a short push do nothing
+	d.hold(1100);
+	CHECK(d.menu.screen() == PanelMenu::Screen::Menu);
+	CHECK(d.host.current == 0);                         // and nothing was changed on the way
+	d.host.panel.lockHome = false;
+	d.back();
+	CHECK(d.menu.screen() == PanelMenu::Screen::Home);
+	d.push();
+	CHECK(d.menu.screen() == PanelMenu::Screen::Menu);  // unlocked: one push opens it
+}
+
+TEST(menu_choose_a_preset_from_the_list) {
+	MenuDriver d;
+	d.step(PanelInput {});
+	d.hold(1100);
+	d.turn(1); // Presets
+	d.push();
+	CHECK(d.menu.screen() == PanelMenu::Screen::Presets);
+	d.turn(2); // from the current one (row 1) to preset 3
+	d.push();
+	CHECK(d.host.current == 2);
+	CHECK(d.menu.screen() == PanelMenu::Screen::Home);
+}
+
+TEST(menu_volume_is_heard_at_once_and_saved_only_when_asked) {
+	MenuDriver d;
+	d.step(PanelInput {});
+	d.hold(1100);
+	d.turn(2); // Volume
+	d.push();
+	d.turn(1); // Device
+	d.push();
+	CHECK(d.menu.screen() == PanelMenu::Screen::Edit);
+	d.turn(-6);
+	CHECK_NEAR(PanelMenu::gainToDb(d.host.device), -6.0f, 0.01); // applied while turning
+	d.push();                                                     // keep
+	CHECK(d.menu.unsaved());
+	CHECK(d.host.saves == 0);                                     // nothing written yet
+	d.turn(1); // This preset
+	d.push();
+	d.turn(3);
+	d.back();                                                     // undo
+	CHECK_NEAR(d.host.preset, 1.0f, 1e-6);
+	d.turn(1); // Save settings
+	d.push();
+	CHECK(d.host.saves == 1);
+	CHECK(!d.menu.unsaved());
+}
+
+TEST(menu_recalibrate_counts_down_then_measures) {
+	MenuDriver d;
+	d.step(PanelInput {});
+	d.hold(1100);
+	d.turn(3); // Sensors
+	d.push();
+	d.turn(3); // Recalibrate
+	d.push();
+	CHECK(d.menu.screen() == PanelMenu::Screen::Calibrate);
+	d.push(); // start: hands off
+	CHECK(d.host.calibrations == 0);
+	for (int i = 0; i < 310; ++i) d.step(PanelInput {});
+	CHECK(d.host.calibrations == 1);
+	d.host.calibratingNow = false;
+	for (int i = 0; i < 400; ++i) d.step(PanelInput {});
+	CHECK(d.menu.screen() == PanelMenu::Screen::Sensors);
+}
+
+TEST(menu_shut_down_needs_a_fresh_two_second_hold) {
+	MenuDriver d;
+	d.step(PanelInput {});
+	d.hold(1100);
+	d.turn(20); // to the last row: Shut down
+	d.push();
+	CHECK(d.menu.screen() == PanelMenu::Screen::ShutDown);
+	CHECK(!d.host.shutdown);
+	d.hold(1000);
+	CHECK(!d.host.shutdown);
+	d.hold(2100);
+	CHECK(d.host.shutdown);
+}
+
+TEST(menu_screen_dims_sleeps_and_first_touch_only_wakes) {
+	MenuDriver d;
+	d.host.panel.dimSeconds = 30;
+	d.host.panel.sleepSeconds = 60;
+	d.step(PanelInput {});
+	CHECK(d.menu.screenState(d.now, d.host.panel).on);
+	CHECK(d.menu.screenState(d.now + 31000, d.host.panel).brightness == 0);
+	CHECK(!d.menu.screenState(d.now + 61000, d.host.panel).on);
+	d.host.panel.lockHome = false;
+	d.now += 61000;
+	d.push(); // wakes only
+	CHECK(d.menu.screen() == PanelMenu::Screen::Home);
+	d.push();
+	CHECK(d.menu.screen() == PanelMenu::Screen::Menu);
+}
+
+TEST(menu_renders_every_screen_without_crashing) {
+	MenuDriver d;
+	MonoCanvas c;
+	d.step(PanelInput {});
+	d.menu.render(c, d.now, d.host);
+	d.hold(1100);
+	for (int row = 0; row < 12; ++row) {
+		d.menu.render(c, d.now, d.host);
+		d.turn(1);
+	}
+	CHECK(PanelMenu::formatDb(0.0f) == "off");
+	CHECK(PanelMenu::formatDb(1.0f) == "+0dB");
+	CHECK_NEAR(PanelMenu::dbToGain(-6.0f), 0.501f, 0.001);
 }

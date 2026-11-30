@@ -7,6 +7,11 @@
 #include "../core/SensorSimulator.h"
 #include "../core/SettingsStore.h"
 #include "../hardware/ControlPanel.h"
+#include "../hardware/i2c/I2cBus.h"
+#include "../hardware/i2c/KnobBoard.h"
+#include "../hardware/i2c/Lsm6ds3trc.h"
+#include "../hardware/i2c/Ssd1306.h"
+#include "../core/MonoCanvas.h"
 
 #define OFXGPIO_NO_LEGACY
 #include "ofxGPIO.h"
@@ -93,7 +98,7 @@ void checkSamples(Report & r, const SettingsStore & store, const LoadedProfile &
 void checkGpio(Report & r, const HardwareSettings & hw) {
 	r.section("GPIO");
 	if (!ofxgpio::hasHardwareSupport()) {
-		r.warn("not a Linux build: GPIO, ADC and accelerometer checks skipped");
+		r.warn("not a Linux build: GPIO, ADC and I2C checks skipped");
 		return;
 	}
 	auto chips = ofxgpio::GpioChip::listChips();
@@ -155,52 +160,79 @@ void checkAdc(Report & r, const ProfileSettings & profile) {
 	}
 }
 
-void checkI2cBus(Report & r, const HardwareSettings & hw) {
-	r.section("I2C bus scan (" + hw.i2cBus + ")");
-	if (!ofxgpio::hasHardwareSupport()) return;
-	std::vector<int> found;
-	// 0x03..0x77: the address range i2cdetect scans; everything outside it
-	// is reserved. Reading register 0 is a reasonable presence probe for
-	// typical sensor chips, even when that register is meaningless to them.
-	for (int addr = 0x03; addr <= 0x77; ++addr) {
-		ofxgpio::I2cDevice dev;
-		if (!dev.open(hw.i2cBus, static_cast<uint8_t>(addr))) continue;
-		if (dev.readRegister(0x00) >= 0) found.push_back(addr);
+void checkI2c(Report & r, const HardwareSettings & hw, bool hasGyro) {
+	const I2cSettings & i2c = hw.i2c;
+	r.section("I2C: screen, knob, motion sensor (" + i2c.bus + ")");
+	if (!i2c.enabled) {
+		r.pass("I2C is off in this profile (hardware.i2c.enabled): nothing opened");
+		return;
 	}
-	if (found.empty()) {
-		r.warn("nothing responded - check wiring/power before blaming the accelerometer");
+	if (!ofxgpio::hasHardwareSupport()) return;
+	I2cBus bus;
+	if (!bus.open(i2c.bus)) {
+		r.fail("cannot open " + i2c.bus + " - is I2C enabled (raspi-config) and the user in group i2c?");
 		return;
 	}
 	std::string list;
-	for (int addr : found) {
+	for (int addr = 0x03; addr <= 0x77; ++addr) {
+		if (!bus.probe(static_cast<uint8_t>(addr))) continue;
 		char hex[8];
 		std::snprintf(hex, sizeof(hex), "0x%02x", addr);
-		if (!list.empty()) list += ", ";
-		list += hex;
+		list += (list.empty() ? "" : ", ") + std::string(hex);
 	}
-	r.pass("responding: " + list + " (LIS3DH is usually 0x18 or 0x19)");
-}
-
-void checkAccelerometer(Report & r, const HardwareSettings & hw, bool hasGyro) {
-	r.section("Accelerometer (LIS3DH)");
-	if (!ofxgpio::hasHardwareSupport()) return;
-	if (!hw.accelerometer || !hasGyro) {
-		r.pass("this profile has no gyro (Settings: has gyro is off)");
-		return;
-	}
-	ofxgpio::Lis3dh accel;
-	if (!accel.begin(hw.i2cBus, static_cast<uint8_t>(hw.accelAddress))) {
-		r.warn("not found on " + hw.i2cBus + " (optional)");
-		return;
-	}
-	sleepMs(30);
-	ofxgpio::Lis3dh::Sample s;
-	if (accel.read(s)) {
-		char text[96];
-		std::snprintf(text, sizeof(text), "x %+.2f g  y %+.2f g  z %+.2f g", s.x, s.y, s.z);
-		r.pass(text);
+	if (list.empty()) {
+		r.warn("nothing responded - check power and wiring (SDA and SCL swapped?)");
 	} else {
-		r.fail("read failed: " + accel.lastError());
+		r.pass("responding: " + list + " (screen 0x3c, knob 0x49, motion 0x6a)");
+	}
+
+	if (i2c.display) {
+		Ssd1306 screen(bus, static_cast<uint8_t>(i2c.displayAddress));
+		if (screen.begin(hw.panel.flip)) {
+			MonoCanvas canvas;
+			canvas.fillRect(0, 0, MonoCanvas::kWidth, MonoCanvas::kLineHeight);
+			canvas.text(1, 0, "SELF-TEST", false);
+			canvas.textLine(3, "Gaugemancy screen ok");
+			canvas.rect(0, 0, MonoCanvas::kWidth, MonoCanvas::kHeight);
+			for (int page = 0; page < MonoCanvas::kPages; ++page) screen.writePage(page, canvas.page(page));
+			r.pass("screen (SSD1306) shows a test picture");
+		} else {
+			r.fail("screen not found at the configured address");
+		}
+		KnobBoard knob(bus, static_cast<uint8_t>(i2c.knobAddress));
+		if (!knob.begin()) {
+			r.fail("knob board not found at the configured address");
+		} else if (knob.productCode() != KnobBoard::kExpectedProduct) {
+			r.warn("knob board has firmware " + std::to_string(knob.productCode())
+				+ ", expected 7870 (flash it, see the I2C build notes)");
+		} else {
+			r.pass("knob board (seesaw firmware 7870)");
+		}
+	}
+
+	if (i2c.motionSensor) {
+		Lsm6ds3trc imu(bus, static_cast<uint8_t>(i2c.imuAddress));
+		Lsm6ds3trc::Config config;
+		config.accelRangeG = i2c.accelRangeG;
+		config.gyroRangeDps = i2c.gyroRangeDps;
+		config.rateHz = i2c.imuRateHz;
+		if (!imu.begin(config)) {
+			r.fail("motion sensor (LSM6DS3TR-C) not found at the configured address");
+			return;
+		}
+		sleepMs(60);
+		Lsm6ds3trc::Sample s;
+		if (!imu.read(s)) {
+			r.fail("motion sensor read failed");
+			return;
+		}
+		char text[128];
+		float g = std::sqrt(s.ax * s.ax + s.ay * s.ay + s.az * s.az);
+		std::snprintf(text, sizeof(text), "motion: a %+.2f %+.2f %+.2f g (|a| %.2f)  gyro %+.1f %+.1f %+.1f dps  %.1f C",
+			s.ax, s.ay, s.az, g, s.gx, s.gy, s.gz, s.temperatureC);
+		if (g < 0.8f || g > 1.2f) r.warn(std::string(text) + " - |a| should be about 1 g at rest");
+		else r.pass(text);
+		if (!hasGyro) r.warn("the sensor is fitted but \"has gyro\" (motion.enabled) is off: tilt etc. not used");
 	}
 }
 
@@ -231,8 +263,7 @@ int runSelfTest(const Options & options, const std::string & dataRoot) {
 	checkSamples(r, store, loaded);
 	checkGpio(r, loaded.profile.hardware);
 	checkAdc(r, loaded.profile);
-	checkI2cBus(r, loaded.profile.hardware);
-	checkAccelerometer(r, loaded.profile.hardware, loaded.profile.motion.enabled);
+	checkI2c(r, loaded.profile.hardware, loaded.profile.motion.enabled);
 	// The device this machine will really open (on the Pi: the audio.pi block).
 	checkAudioDevices(r, Instrument::resolveAudioSettings(loaded.profile.audio));
 	return r.finish();
@@ -297,7 +328,7 @@ BlockStats measure(AudioEngine & audio, const ProfileSettings & profile, const P
 	double worst = 0.0;
 	double first = 0.0;
 	for (int b = 0; b < blocks; ++b) {
-		ControlInputs inputs = processor.processNormalised(sim.update(static_cast<float>(blockSeconds)), sim.accel(),
+		ControlInputs inputs = processor.processNormalised(sim.update(static_cast<float>(blockSeconds)), sim.motion(),
 			static_cast<float>(blockSeconds));
 		auto t0 = std::chrono::steady_clock::now();
 		audio.update(preset, profile.narration, inputs, overrides, 1.0f, static_cast<float>(blockSeconds));

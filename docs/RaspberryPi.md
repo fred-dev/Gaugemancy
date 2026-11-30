@@ -17,7 +17,7 @@ git clone --depth 1 https://github.com/openframeworks/openFrameworks.git
 cd openFrameworks/scripts/linux
 sudo ./debian/install_dependencies.sh
 ./download_libs.sh
-cd ../../libs/openFrameworksCompiled/project && make -j4 Release
+cd ../../libs/openFrameworksCompiled/project && make -j3 Release                       # -j4 can run out of memory on a Pi 3
 
 cd ~/openFrameworks/addons
 git clone -b ai-refactor https://github.com/fred-dev/ofxPDSP.git
@@ -41,8 +41,8 @@ conflate the two.
 
 ```bash
 cd ~/openFrameworks/apps/myApps/Gaugemancy
-scripts/pi/install.sh        # SPI, I2C, groups, systemd user service
-sudo reboot                  # groups apply after a new login
+scripts/pi/install.sh        # SPI, I2C at 400 kHz, i2c-tools, groups, systemd user service
+sudo reboot                  # groups and the I2C speed apply after a reboot
 ```
 
 ## 3. Build and check
@@ -52,16 +52,17 @@ cd ~/openFrameworks/apps/myApps/Gaugemancy
 make -j4 Release
 make -C tests                          # unit tests
 python3 tools/make_test_data.py        # Demo profiles, test audio, recordings
-bin/Gaugemancy --selftest              # GPIO, ADC, I2C scan, accelerometer, files, audio
+bin/Gaugemancy --selftest              # GPIO, ADC, I2C screen/knob/motion sensor, files, audio
 bin/Gaugemancy --benchmark 20          # CPU per preset of the active profile
 bin/Gaugemancy --profile Demo --benchmark 20
 ```
 
 `--selftest` blinks the LEDs, reads every sensor for half a second (squeeze the
 balls while it runs to see the range), scans the whole I2C bus (every address
-that answers, not just the configured one - useful if the accelerometer isn't
-showing up where expected), checks every sample file and lists the audio
-devices. `--benchmark` renders each preset offline with every ball being
+that answers, not just the configured ones), shows a test picture on the
+screen, checks the knob board's firmware, reads the motion sensor, checks every sample file and lists the audio
+devices. Stop the service first (`systemctl --user stop gaugemancy`), or the
+self-test and the running app share the I2C bus. `--benchmark` renders each preset offline with every ball being
 squeezed; keep the average well under 50% and the worst block under 80%.
 
 The ADC and button can also be checked without the app:
@@ -143,19 +144,15 @@ read it top to bottom - it covers everything below in one pass:
   channel stuck at 0 reads as disconnected; stuck near 1023 as
   saturated/shorted; a resting value above `sensors.maxRaw` or noisy at
   rest are both flagged too.
-- **I2C bus scan**: tries every address 0x03-0x77, not just the one in
-  `hardware.accelAddress` - if the accelerometer has been flaky, check this
-  first. Nothing responding at all usually means I2C isn't enabled
-  (`sudo raspi-config nonint do_i2c 0`, then reboot) or it's a wiring/power
-  problem, not a software one. LIS3DH is normally at 0x18 (SA0 low) or 0x19
-  (SA0 high) - if the scan finds a device at the *other* one, update
-  `hardware.accelAddress` (decimal: 24 or 25) rather than rewiring.
-- **Accelerometer (LIS3DH)**: opens the configured address specifically and
-  reads one x/y/z sample in g. This can still fail even when the bus scan
-  found *something* at that address, if it's a different chip or the LIS3DH
-  needs its power-up register written (`CTRL_REG1`) before it'll respond -
-  see `docs/../tests/CLAUDE.md`'s "Bugs found in the original code" if this
-  looks familiar.
+- **I2C (screen, knob, motion sensor)**: only when the profile's
+  `hardware.i2c.enabled` is on (otherwise it says so and opens nothing).
+  Scans every address 0x03-0x77, then checks each part: the screen shows
+  "SELF-TEST", the knob board must report firmware 7870 (5690 = Adafruit's
+  stock firmware: flash it), and the LSM6DS3TR-C reads |a| close to 1 g at
+  rest. Nothing responding at all: I2C not enabled (`install.sh`), no power,
+  or SDA and SCL swapped (the first Fable build had them swapped: the screen
+  then answers only with the lines crossed). See "I2C screen, knob and
+  motion sensor" below.
 - **Audio output devices**: run `--list-audio` separately to get the exact
   name of the instrument's USB sound card, then see "Two devices, one file"
   above to set `audio.pi.deviceName` so this profile keeps working when
@@ -166,7 +163,7 @@ read it top to bottom - it covers everything below in one pass:
 | Part | Connection |
 |---|---|
 | MCP3008 ADC | SPI0 CE0 (`/dev/spidev0.0`), sensors on channels 0-5 |
-| LIS3DH accelerometer | I2C bus 1 (`/dev/i2c-1`), address 0x18 |
+| I2C screen, knob, motion sensor | I2C bus 1 (`/dev/i2c-1`): SDA = GPIO2 (pin 3), SCL = GPIO3 (pin 5), 5V, GND - see below |
 | Button | GPIO 19 to ground (internal pull-up, active low) |
 | Blue LED | GPIO 5 |
 | Red LED | GPIO 6 |
@@ -198,3 +195,66 @@ it's not working after moving to a new SD card or user account.
 
 LEDs: preset 1 blue, 2 blue+red, 3 blue blinking, 4 blue+red blinking;
 narration red.
+
+## I2C screen, knob and motion sensor
+
+Units built with the I2C front panel have, on one 4-wire bus from the Pi
+(5V, GND, SDA = pin 3, SCL = pin 5):
+
+| Address | Part | Use |
+|---|---|---|
+| 0x3C | HW-787AB OLED (SSD1306, 128x64) | the screen |
+| 0x49 | ATtiny1616 seesaw, firmware 7870 | knob (turn + push), CONFIRM, BACK |
+| 0x6A | LSM6DS3TR-C | accelerometer + gyroscope: tilt, shake, spin, twist |
+
+The build guide for this hardware (wiring, the ATtiny firmware, the SJ1
+jumper) is kept with the bench project (`i2c_build_and_test/NOTES.md`).
+
+**The master switch is `hardware.i2c.enabled`** (Settings > "I2C screen +
+motion sensor fitted"). Off, the default, nothing on the bus is opened, so a
+unit without this hardware runs the same software with no errors and no
+delay. `hardware.i2c.display` and `hardware.i2c.motionSensor` say which
+parts are fitted. "Has gyro" (`motion.enabled`) still decides whether tilt,
+shake, spin and twist drive the sound.
+
+How it runs: one background thread owns the bus (`src/hardware/I2cPanel`).
+It reads the motion sensor at about 100 Hz, polls the knob every 20 ms and
+sends only the parts of the screen that changed, one 128-byte page at a
+time. The control loop and the audio never wait for the bus. A part that is
+missing or drops out is tried again every 2 s; the instrument keeps
+playing. At 400 kHz a full screen takes about 25 ms of bus time (100 ms at
+the default 100 kHz, which still works but redraws slowly).
+
+Check by hand (service stopped): `/usr/sbin/i2cdetect -y 1` should show
+`3c 49 6a`.
+
+### Using the screen
+
+The knob does everything: **turn** to move, **push** to choose. Every list
+starts with `< Back`; BACK and CONFIRM are only shortcuts.
+
+| Where | What |
+|---|---|
+| Home | preset number and name, mode, device and preset volume, the six balls, output level, tilt. The knob is **locked** here: turning does nothing. **Hold the knob for 1 s** to open the menu (Display > Lock home turns this off). |
+| Presets | every preset by name, `*` = playing. Push one to crossfade to it. |
+| Volume | Device volume (`audio.masterGain`) and This preset (`master.gain`) in dB, heard at once. **Kept only after Save settings** (a `*` shows unsaved changes). |
+| Sensors | Balls (live raw and zero values), Motion (tilt bubble, shake, spin, twist, gyro and accel numbers), Recalibrate (3 s count-down, then balls, level and gyro offset), Zero gyro |
+| Skip narration | only while the narration runs; this session only, not saved |
+| Speaker on/off | pulses the relay |
+| Status | IP, CPU temperature and load, power (under-voltage), audio, dropped buffers, I2C parts and errors, uptime (turn to scroll) |
+| Display | brightness, dim after, off after, knob direction, upside down, home lock |
+| Save settings | writes the profile and its presets (in the background) |
+| Shut down | hold the knob for 2 s: same as the 6 s button hold |
+
+The screen dims after 30 s and switches off after 5 min without input; the
+first touch only wakes it. Menus go back to Home after a minute.
+
+The last preset played is remembered in `<profile>/state.json` (not a
+setting, written on its own) and the instrument starts with it, on the Pi
+and on a laptop.
+
+Without the hardware: the programming GUI's **Screen** button (top right)
+shows the same screen, live, with the mouse wheel as the knob. Over the
+network: `tools/gm-ctl.py panel turn 1 | push | hold | back`, and
+`tools/gm-ctl.py panel snapshot /tmp/screen.pbm` saves the picture.
+

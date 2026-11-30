@@ -13,12 +13,12 @@ bool SensorRecorder::open(const std::string & path, std::string & error) {
 		error = "cannot write " + path;
 		return false;
 	}
-	out_ << "time_ms,s1,s2,s3,s4,s5,s6,ax,ay,az\n";
+	out_ << "time_ms,s1,s2,s3,s4,s5,s6,ax,ay,az,gx,gy,gz\n";
 	started_ = false;
 	return true;
 }
 
-void SensorRecorder::write(uint64_t timeMs, const RawSensorFrame & raw, const AccelSample & accel) {
+void SensorRecorder::write(uint64_t timeMs, const RawSensorFrame & raw, const MotionSample & motion) {
 	if (!out_.is_open()) {
 		return;
 	}
@@ -30,7 +30,13 @@ void SensorRecorder::write(uint64_t timeMs, const RawSensorFrame & raw, const Ac
 	for (int value : raw) {
 		out_ << ',' << value;
 	}
-	out_ << ',' << accel.x << ',' << accel.y << ',' << accel.z << '\n';
+	out_ << ',' << motion.x << ',' << motion.y << ',' << motion.z;
+	if (motion.gyroValid) {
+		// Only written with a real gyro reading, so replay can tell "still"
+		// (0, 0, 0) from "no gyro" (no columns).
+		out_ << ',' << motion.gx << ',' << motion.gy << ',' << motion.gz;
+	}
+	out_ << '\n';
 }
 
 void SensorRecorder::close() {
@@ -63,10 +69,16 @@ bool SensorPlayback::parseLine(const std::string & line, RecordedFrame & frame) 
 		frame.raw[i] = std::clamp(static_cast<int>(values[1 + i]), 0, 1023);
 	}
 	if (values.size() >= 10) {
-		frame.accel.x = static_cast<float>(values[7]);
-		frame.accel.y = static_cast<float>(values[8]);
-		frame.accel.z = static_cast<float>(values[9]);
-		frame.accel.valid = true;
+		frame.motion.x = static_cast<float>(values[7]);
+		frame.motion.y = static_cast<float>(values[8]);
+		frame.motion.z = static_cast<float>(values[9]);
+		frame.motion.valid = true;
+	}
+	if (values.size() >= 13) {
+		frame.motion.gx = static_cast<float>(values[10]);
+		frame.motion.gy = static_cast<float>(values[11]);
+		frame.motion.gz = static_cast<float>(values[12]);
+		frame.motion.gyroValid = true;
 	}
 	return true;
 }

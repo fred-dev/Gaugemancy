@@ -22,7 +22,7 @@ run: test_core
 	./test_core
 
 test_core: test_core.cpp TestFramework.h $(CORE_SOURCES) $(CORE_HEADERS)
-	$(CXX) $(CXXFLAGS) -I../src -I$(JSON_INCLUDE) test_core.cpp $(CORE_SOURCES) -o $@
+	$(CXX) $(CXXFLAGS) -pthread -I../src -I$(JSON_INCLUDE) test_core.cpp $(CORE_SOURCES) -o $@
 
 clean:
 	rm -f test_core

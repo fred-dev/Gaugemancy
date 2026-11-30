@@ -22,6 +22,8 @@ const SourceName kSourceNames[kNumModSources] = {
 	{ "tiltY", "Tilt forward/back" },
 	{ "tilt", "Tilt (any way)" },
 	{ "shake", "Shake" },
+	{ "spin", "Spin" },
+	{ "twist", "Twist" },
 };
 } // namespace
 

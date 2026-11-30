@@ -255,9 +255,11 @@ def profile(preset_count):
                   # On the Pi: the instrument's USB sound card, not the headphone jack.
                   "pi": {"enabled": True, "api": "default", "deviceName": "Sound Blaster", "deviceId": -1}},
         # 6 s button hold powers the Pi off (never on a desktop build).
-        # This instrument has no accelerometer: "Has gyro" off, tilt/shake unused.
+        # The I2C screen, knob and LSM6DS3TR-C motion sensor are fitted
+        # (hardware.i2c.enabled). "Has gyro" stays off for now: the presets map
+        # parameters to tilt/shake and switching it on changes how they sound.
         "motion": {"enabled": False},
-        "hardware": {"longPressQuits": True, "shutdownOnQuit": True, "accelerometer": False},
+        "hardware": {"longPressQuits": True, "shutdownOnQuit": True, "i2c": {"enabled": True}},
         "narration": {"enabled": False},
     }
 

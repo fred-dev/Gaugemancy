@@ -13,6 +13,7 @@ void SensorProcessor::configure(const SensorSettings & sensors, const MotionSett
 	smoothing_.setTime(ModSource::TiltX, motion.smoothingMs);
 	smoothing_.setTime(ModSource::TiltY, motion.smoothingMs);
 	smoothing_.setTime(ModSource::Tilt, motion.smoothingMs);
+	smoothing_.setTime(ModSource::Twist, motion.smoothingMs);
 	// Shake already has its own release envelope; total follows the balls.
 	motion_.configure(motion);
 }
@@ -59,7 +60,7 @@ float SensorProcessor::totalPressure(const ControlInputs & inputs, float denomin
 	return std::clamp(sum / denominator, 0.0f, 1.0f);
 }
 
-ControlInputs SensorProcessor::process(const RawSensorFrame & raw, const AccelSample & accel, float dtSeconds) {
+ControlInputs SensorProcessor::process(const RawSensorFrame & raw, const MotionSample & motion, float dtSeconds) {
 	if (calibrationCount_ < settings_.calibrationFrames) {
 		for (int i = 0; i < kNumSensors; ++i) {
 			calibrationSums_[i] += raw[i];
@@ -70,22 +71,22 @@ ControlInputs SensorProcessor::process(const RawSensorFrame & raw, const AccelSa
 				zeros_[i] = static_cast<int>(calibrationSums_[i] / calibrationCount_);
 			}
 		}
-		return finish({}, accel, dtSeconds);
+		return finish({}, motion, dtSeconds);
 	}
 
 	std::array<float, kNumSensors> normalised {};
 	for (int i = 0; i < kNumSensors; ++i) {
 		normalised[i] = normalise(raw[i], zeros_[i], settings_.maxRaw);
 	}
-	return finish(normalised, accel, dtSeconds);
+	return finish(normalised, motion, dtSeconds);
 }
 
 ControlInputs SensorProcessor::processNormalised(const std::array<float, kNumSensors> & normalised,
-	const AccelSample & accel, float dtSeconds) {
-	return finish(normalised, accel, dtSeconds);
+	const MotionSample & motion, float dtSeconds) {
+	return finish(normalised, motion, dtSeconds);
 }
 
-ControlInputs SensorProcessor::finish(const std::array<float, kNumSensors> & normalised, const AccelSample & accel,
+ControlInputs SensorProcessor::finish(const std::array<float, kNumSensors> & normalised, const MotionSample & motion,
 	float dtSeconds) {
 	ControlInputs inputs;
 	for (int i = 0; i < kNumSensors; ++i) {
@@ -94,12 +95,14 @@ ControlInputs SensorProcessor::finish(const std::array<float, kNumSensors> & nor
 	}
 	inputs.set(ModSource::Total, totalPressure(inputs, settings_.accumulationDenominator));
 
-	inputs.motionAvailable = motionEnabled_;
-	MotionOutput m = motion_.process(accel.x, accel.y, accel.z, accel.valid, dtSeconds);
+	inputs.motionAvailable = motionEnabled_ && motionPresent_;
+	MotionOutput m = motion_.process(motion, dtSeconds);
 	inputs.set(ModSource::TiltX, smoothing_.process(ModSource::TiltX, m.tiltX, dtSeconds));
 	inputs.set(ModSource::TiltY, smoothing_.process(ModSource::TiltY, m.tiltY, dtSeconds));
 	inputs.set(ModSource::Tilt, smoothing_.process(ModSource::Tilt, m.tilt, dtSeconds));
 	inputs.set(ModSource::Shake, m.shake);
+	inputs.set(ModSource::Spin, m.spin); // has its own release envelope, like shake
+	inputs.set(ModSource::Twist, smoothing_.process(ModSource::Twist, m.twist, dtSeconds));
 	return inputs;
 }
 

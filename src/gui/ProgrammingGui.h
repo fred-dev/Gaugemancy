@@ -94,6 +94,9 @@ private:
 	void drawSensorsPanel();
 	void drawRampPanel();
 	void drawPerformancePanel();
+	/// Floating window: the instrument's own 128x64 screen, live, with the
+	/// knob and buttons (mouse wheel = turn, click = push).
+	void drawScreenPreview();
 
 	// The editor: three panels that keep their rows whatever is selected.
 	void drawSourcePanel();
@@ -166,6 +169,7 @@ private:
 	// Toggled from the top bar or F7/F10.
 	bool showSettings_ = false;
 	bool showLog_ = false;
+	bool showScreen_ = false;
 
 	// Deferred actions: applied once per frame in update(), not mid-draw -
 	// switching presets or reloading a sample changes what other widgets in

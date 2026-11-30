@@ -18,12 +18,36 @@ INSTALL_SERVICE=1
 
 step() { printf '\n== %s\n' "$*"; }
 
-step "Enable SPI (ADC) and I2C (accelerometer)"
+step "Enable SPI (ADC) and I2C (screen, knob and motion sensor)"
 if command -v raspi-config >/dev/null; then
 	sudo raspi-config nonint do_spi 0
 	sudo raspi-config nonint do_i2c 0
 else
 	echo "raspi-config not found: enable dtparam=spi=on and dtparam=i2c_arm=on in /boot/firmware/config.txt"
+fi
+
+step "Run the I2C bus at 400 kHz (the screen redraws 4x faster than at the default 100 kHz)"
+# Units without the I2C screen are not affected: the app only opens the bus
+# when the profile's hardware.i2c.enabled is on.
+CONFIG=/boot/firmware/config.txt
+[[ -f $CONFIG ]] || CONFIG=/boot/config.txt
+if grep -qE '^dtparam=i2c_arm=on,i2c_arm_baudrate=400000$' "$CONFIG"; then
+	echo "already set in $CONFIG"
+elif grep -qE '^dtparam=i2c_arm=on' "$CONFIG"; then
+	sudo cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d-%H%M%S)"
+	sudo sed -i -E 's/^dtparam=i2c_arm=on.*$/dtparam=i2c_arm=on,i2c_arm_baudrate=400000/' "$CONFIG"
+	echo "set in $CONFIG (backup next to it); takes effect after a reboot"
+else
+	sudo cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d-%H%M%S)"
+	echo "dtparam=i2c_arm=on,i2c_arm_baudrate=400000" | sudo tee -a "$CONFIG" >/dev/null
+	echo "added to $CONFIG (backup next to it); takes effect after a reboot"
+fi
+
+step "Install i2c-tools (i2cdetect, to look at the bus by hand)"
+if command -v i2cdetect >/dev/null || [[ -x /usr/sbin/i2cdetect ]]; then
+	echo "already installed"
+else
+	sudo apt-get install -y i2c-tools
 fi
 
 step "Give $USER access to GPIO, SPI, I2C and audio without sudo"
@@ -69,4 +93,6 @@ if [[ $INSTALL_SERVICE -eq 1 ]]; then
 	echo "installed; start now with: systemctl --user start gaugemancy"
 fi
 
-step "Done. Next: build (make -j4 Release), then bin/Gaugemancy --selftest"
+step "Done. Next: reboot (new groups, I2C speed), build (make -j3 Release), then bin/Gaugemancy --selftest"
+echo "Units with the I2C screen + motion sensor: set hardware.i2c.enabled in the profile (Settings in the"
+echo "programming GUI, or tools/update_profiles_i2c.py <data folder> --enable <Profile>)."

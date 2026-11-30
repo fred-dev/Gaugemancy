@@ -14,8 +14,9 @@
 //
 // Then the combined and motion sources are derived:
 //   total            sum of active sensors / accumulationDenominator (0..1)
-//   tiltX/tiltY/tilt from the accelerometer via MotionProcessor, smoothed
+//   tiltX/tiltY/tilt from the accelerometer (+ gyro) via MotionProcessor, smoothed
 //   shake            movement of the instrument via MotionProcessor
+//   spin/twist       rotation rate from the gyroscope via MotionProcessor
 // -----------------------------------------------------------------------------
 
 #include "ControlInputs.h"
@@ -29,12 +30,17 @@ namespace gm {
 
 using RawSensorFrame = std::array<int, kNumSensors>;
 
-/// One accelerometer reading in g (device coordinates).
-struct AccelSample {
+/// One motion reading in device coordinates: acceleration in g (x, y, z) and,
+/// from an IMU with a gyroscope, rotation rate in degrees per second.
+struct MotionSample {
 	float x = 0.0f;
 	float y = 0.0f;
 	float z = 0.0f;
-	bool valid = false;
+	bool valid = false;     ///< the acceleration is a real reading
+	float gx = 0.0f;
+	float gy = 0.0f;
+	float gz = 0.0f;
+	bool gyroValid = false; ///< the rotation rate is a real reading
 };
 
 class SensorProcessor {
@@ -52,17 +58,26 @@ public:
 	/// True while the motion reference ("level") is still being measured.
 	bool isCalibratingMotion() const { return motion_.isCalibrating(); }
 
+	/// Re-measure only the gyro's zero offset (instrument still, balls may be held).
+	void beginGyroCalibration() { motion_.beginGyroCalibration(); }
+	bool isCalibratingGyro() const { return motion_.isCalibratingGyro(); }
+
+	/// False when the motion sensor is switched on in the profile but not
+	/// there (I2C off, or the chip did not answer): the motion sources are
+	/// then unavailable, like with "has gyro" off.
+	void setMotionPresent(bool present) { motionPresent_ = present; }
+
 	/// Set zero points directly (used by tests and when calibration is skipped).
 	void setZeroPoints(const RawSensorFrame & zeros);
 	const RawSensorFrame & zeroPoints() const { return zeros_; }
 
 	/// Process one frame of raw ADC values. While calibrating, outputs rest.
-	ControlInputs process(const RawSensorFrame & raw, const AccelSample & accel, float dtSeconds);
+	ControlInputs process(const RawSensorFrame & raw, const MotionSample & motion, float dtSeconds);
 
 	/// Process values that are already normalised (simulation, GUI): skips
 	/// ball calibration and normalisation but applies smoothing, threshold
 	/// and curve.
-	ControlInputs processNormalised(const std::array<float, kNumSensors> & normalised, const AccelSample & accel,
+	ControlInputs processNormalised(const std::array<float, kNumSensors> & normalised, const MotionSample & motion,
 		float dtSeconds);
 
 	/// The motion processor (e.g. to show its reference in the GUI).
@@ -74,7 +89,7 @@ public:
 	static float totalPressure(const ControlInputs & inputs, float denominator);
 
 private:
-	ControlInputs finish(const std::array<float, kNumSensors> & normalised, const AccelSample & accel, float dtSeconds);
+	ControlInputs finish(const std::array<float, kNumSensors> & normalised, const MotionSample & motion, float dtSeconds);
 
 	SensorSettings settings_;
 	RawSensorFrame zeros_ {};
@@ -83,6 +98,7 @@ private:
 	SmoothingBank smoothing_;
 	MotionProcessor motion_;
 	bool motionEnabled_ = true; ///< the profile's "has gyro" switch
+	bool motionPresent_ = true; ///< the source actually delivers motion
 };
 
 } // namespace gm

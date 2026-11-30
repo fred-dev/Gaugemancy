@@ -40,7 +40,7 @@ public:
 
 	/// Advance squeezes and, when `simulating`, write the simulated accelerometer
 	/// and ball levels into `simulator`. Otherwise follow `measuredAccel`.
-	void update(float dtSeconds, bool simulating, SensorSimulator & simulator, const AccelSample & measuredAccel);
+	void update(float dtSeconds, bool simulating, SensorSimulator & simulator, const MotionSample & measuredAccel);
 
 	void draw(const ControlInputs & inputs);
 
@@ -69,7 +69,7 @@ private:
 	void drawBall(const Ball & ball, float pressure);
 	void drawOverlay(const ControlInputs & inputs);
 	void drawBackdrop();
-	void orientTo(const AccelSample & accel);
+	void orientTo(const MotionSample & accel);
 
 	ofRectangle rect_;
 	ofCamera camera_;
@@ -87,7 +87,7 @@ private:
 	bool simulating_ = true;
 	bool tiltEnabled_ = true;
 	bool orientationChanged_ = true; ///< the user tilted the model since the last update
-	AccelSample lastWrittenAccel_;    ///< what this view last told the simulator
+	MotionSample lastWrittenAccel_;    ///< what this view last told the simulator
 	uint64_t lastClickMs_ = 0;
 	std::array<uint64_t, kNumSensors> holdUntilMs_ {}; ///< a click keeps its ball squeezed until then
 };

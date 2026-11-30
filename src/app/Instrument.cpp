@@ -71,6 +71,9 @@ bool Instrument::setup(const Options & options, const std::string & dataRoot) {
 	}
 	button_.setClickTimeout(static_cast<uint64_t>(loaded_.profile.hardware.clickTimeoutMs));
 
+	// 2b. I2C bus (screen, knob, motion sensor) on its own thread, if switched on.
+	startI2c();
+
 	// 3. Sensors.
 	processor_.configure(loaded_.profile.sensors, loaded_.profile.motion);
 	gesture_.configure(loaded_.profile.gestures);
@@ -79,7 +82,9 @@ bool Instrument::setup(const Options & options, const std::string & dataRoot) {
 		startRecording(options.recordFile);
 	}
 
-	// 4. Audio.
+	// 4. Audio, starting with the preset that was playing last time.
+	presetIndex_ = std::clamp(store_.loadState(loaded_.profile.name).lastPreset, 0,
+		static_cast<int>(loaded_.presets.size()) - 1);
 	if (!options.noAudio) {
 		std::string report;
 		audioOpen_ = audio_.startDevice(resolveAudioSettings(loaded_.profile.audio), report);
@@ -101,6 +106,23 @@ bool Instrument::setup(const Options & options, const std::string & dataRoot) {
 	// 7. Speaker on - last, once everything above is actually ready.
 	panel_.pulseRelayBlocking(loaded_.profile.hardware.relayPulseMs);
 	return true;
+}
+
+void Instrument::startI2c() {
+	const I2cSettings & settings = loaded_.profile.hardware.i2c;
+	if (i2c_) i2c_->stop();
+	if (!settings.enabled || !hardwareExpected()) {
+		// Off: nothing on the bus is opened, a unit without the hardware
+		// behaves exactly as before.
+		panelUi_.attach(nullptr);
+		if (settings.enabled) note("I2C screen / motion sensor: only on the Raspberry Pi");
+		return;
+	}
+	if (!i2c_) i2c_ = std::make_unique<I2cPanel>();
+	i2c_->start(settings, loaded_.profile.hardware.panel);
+	panelUi_.attach(i2c_.get());
+	note("I2C on " + settings.bus + ": screen " + std::string(settings.display ? "yes" : "no") + ", motion sensor "
+		+ std::string(settings.motionSensor ? "yes" : "no"));
 }
 
 bool Instrument::hardwareExpected() {
@@ -129,7 +151,7 @@ void Instrument::openSensors(SensorMode mode, const std::string & replayFile) {
 	if (mode == SensorMode::Replay) {
 		sensors_ = makeReplaySensorSource(replayFile, options_.loopReplay);
 	} else if (mode == SensorMode::Hardware || mode == SensorMode::Auto) {
-		sensors_ = makeHardwareSensorSource(loaded_.profile.hardware, loaded_.profile.motion.enabled);
+		sensors_ = makeHardwareSensorSource(loaded_.profile.hardware, i2c());
 	} else {
 		sensors_ = makeSimulatedSensorSource(simulator_);
 	}
@@ -192,6 +214,41 @@ void Instrument::selectPreset(int index) {
 	presetIndex_ = index;
 	lastPresetSwitchMs_ = nowMs_;
 	loadCurrentPreset();
+	rememberPreset();
+}
+
+void Instrument::rememberPreset() {
+	// state.json only: never the settings, so unsaved edits stay unsaved.
+	SettingsStore store = store_;
+	std::string profile = loaded_.profile.name;
+	ProfileState state;
+	state.lastPreset = presetIndex_;
+	jobs_.post("state", [store, profile, state] {
+		std::string error;
+		return store.saveState(profile, state, error) ? std::string() : "could not remember the preset: " + error;
+	}, "state");
+}
+
+void Instrument::saveInBackground() {
+	SettingsStore store = store_;
+	ProfileSettings profile = loaded_.profile;
+	std::vector<PresetSettings> presets = loaded_.presets;
+	jobs_.post("settings", [store, profile, presets] {
+		std::string error;
+		return store.saveAll(profile, presets, error) ? std::string() : "save failed: " + error;
+	}, "settings");
+}
+
+void Instrument::collectJobResults() {
+	for (const BackgroundJobs::Result & r : jobs_.takeResults()) {
+		if (!r.error.empty()) {
+			note(r.error, true);
+			panelUi_.toast(r.error);
+		} else if (r.name == "settings") {
+			note("saved profile '" + loaded_.profile.name + "' (from the screen)");
+			panelUi_.toast("Saved");
+		}
+	}
 }
 
 void Instrument::startPendingPreset() {
@@ -238,6 +295,33 @@ void Instrument::recalibrate() {
 	note("recalibrating - keep the instrument still and do not touch the balls");
 }
 
+void Instrument::zeroGyro() {
+	processor_.beginGyroCalibration();
+	note("measuring the gyro offset - keep the instrument still");
+}
+
+bool Instrument::calibrating() const {
+	// Simulated balls are already normalised and never measure a zero.
+	bool balls = lastFrameRaw_ && processor_.isCalibrating();
+	return balls || processor_.isCalibratingMotion() || processor_.isCalibratingGyro();
+}
+
+bool Instrument::motionPresent() const {
+	return sensors_ && sensors_->motionPresent();
+}
+
+void Instrument::toggleSpeaker() {
+	panel_.pulseRelay(nowMs_);
+	note("speaker power toggled");
+}
+
+void Instrument::requestShutdown(const std::string & why) {
+	quitRequested_ = true;
+	shutdownSystem_ = loaded_.profile.hardware.shutdownOnQuit && hardwareExpected();
+	panel_.setLeds(LedPattern::error());
+	ofLogWarning(kLog) << why << (shutdownSystem_ ? ": powering off" : ": quitting");
+}
+
 bool Instrument::reloadFromDisk() {
 	bool ok = switchProfile(loaded_.profile.name);
 	if (ok) note("settings reloaded from disk");
@@ -248,8 +332,11 @@ bool Instrument::switchProfile(const std::string & name) {
 	LoadedProfile fresh = store_.loadProfile(name);
 	for (const std::string & warning : fresh.warnings) note(warning, true);
 	if (fresh.presets.empty()) fresh.presets.emplace_back();
+	bool otherProfile = fresh.profile.name != loaded_.profile.name;
 	loaded_ = std::move(fresh);
-	presetIndex_ = std::min(presetIndex_, static_cast<int>(loaded_.presets.size()) - 1);
+	if (otherProfile) presetIndex_ = store_.loadState(loaded_.profile.name).lastPreset;
+	presetIndex_ = std::clamp(presetIndex_, 0, static_cast<int>(loaded_.presets.size()) - 1);
+	startI2c(); // its settings may have changed (same I2cPanel object: the sensor source keeps it)
 	processor_.configure(loaded_.profile.sensors, loaded_.profile.motion);
 	gesture_.configure(loaded_.profile.gestures);
 	for (const std::string & problem : audio_.loadNarration(loaded_.profile.narration, audioResolver())) {
@@ -381,6 +468,8 @@ void Instrument::update(uint64_t nowMs) {
 	handleButton(nowMs);
 	handleGesture(nowMs);
 	handleRemote();
+	panelUi_.update(nowMs);
+	collectJobResults();
 
 	NarrationProgress progress { audio_.narration().position(), audio_.narration().finished() };
 	modes_.update(inputs_, progress, nowMs);
@@ -411,12 +500,15 @@ void Instrument::readSensors(uint64_t nowMs, float dt) {
 		return;
 	}
 	hadSensorError_ = false;
-	lastAccel_ = frame.accel;
+	lastMotion_ = frame.motion;
+	processor_.setMotionPresent(sensors_->motionPresent());
+	lastFrameRaw_ = frame.isRaw;
 	if (frame.isRaw) {
-		if (recorder_.isOpen()) recorder_.write(nowMs, frame.raw, frame.accel);
-		inputs_ = processor_.process(frame.raw, frame.accel, dt);
+		lastRaw_ = frame.raw;
+		if (recorder_.isOpen()) recorder_.write(nowMs, frame.raw, frame.motion);
+		inputs_ = processor_.process(frame.raw, frame.motion, dt);
 	} else {
-		inputs_ = processor_.processNormalised(frame.normalised, frame.accel, dt);
+		inputs_ = processor_.processNormalised(frame.normalised, frame.motion, dt);
 	}
 }
 
@@ -442,13 +534,10 @@ void Instrument::handleButton(uint64_t nowMs) {
 		break;
 	case ButtonEvent::VeryLongPress:
 		if (loaded_.profile.hardware.longPressQuits) {
-			quitRequested_ = true;
-			// Power off only on the Pi itself, never a desktop machine.
-			shutdownSystem_ = loaded_.profile.hardware.shutdownOnQuit && hardwareExpected();
-			// Fast red blink at once, so the performer knows to let go.
-			panel_.setLeds(LedPattern::error());
+			// Power off only on the Pi itself, never a desktop machine. Fast
+			// red blink at once, so the performer knows to let go.
+			requestShutdown("button held 6 s");
 			panel_.update(nowMs);
-			ofLogWarning(kLog) << (shutdownSystem_ ? "button held 6 s: powering off" : "button held 6 s: quitting");
 		} else {
 			note("button held 6 s, but hardware.longPressQuits is off", true);
 		}
@@ -494,6 +583,15 @@ void Instrument::handleRemote() {
 			simulator_.startRamp();
 		} else if (a == "/gm/sim/accel") {
 			simulator_.setAccel(number(0, 0.0f), number(1, 0.0f), number(2, 1.0f));
+		} else if (a == "/gm/sim/gyro") {
+			simulator_.setGyro(number(0, 0.0f), number(1, 0.0f), number(2, 0.0f));
+		} else if (a == "/gm/calibrate/gyro") {
+			zeroGyro();
+		} else if (a == "/gm/volume") {
+			loaded_.profile.audio.masterGain = PanelMenu::dbToGain(number(0, 0.0f));
+			note("device volume " + PanelMenu::formatDb(loaded_.profile.audio.masterGain) + " (not saved)");
+		} else if (a.rfind("/gm/panel/", 0) == 0) {
+			handlePanelCommand(c);
 		} else if (a == "/gm/calibrate") {
 			recalibrate();
 		} else if (a == "/gm/reload") {
@@ -509,6 +607,36 @@ void Instrument::handleRemote() {
 			note("unknown OSC command " + a, true);
 		}
 	}
+}
+
+void Instrument::handlePanelCommand(const RemoteCommand & c) {
+	// Drive the screen menu over OSC exactly like the knob (tools/gm-ctl.py
+	// panel ...), so it can be tested without hands on the instrument.
+	const std::string what = c.address.substr(std::string("/gm/panel/").size());
+	PanelInput input;
+	if (what == "turn") {
+		input.turns = c.numbers.empty() ? 1 : static_cast<int>(c.numbers[0]);
+	} else if (what == "push") {
+		input.push = true;
+		panelUi_.holdKnobUntil(nowMs_ + 60); // a short, real-looking press
+	} else if (what == "hold") {
+		input.push = true;
+		panelUi_.holdKnobUntil(nowMs_ + static_cast<uint64_t>(c.numbers.empty() ? 1200.0f : c.numbers[0]));
+	} else if (what == "back") {
+		input.back = true;
+	} else if (what == "confirm") {
+		input.confirm = true;
+	} else if (what == "snapshot") {
+		std::string path = c.texts.empty() ? std::string("panel.pbm") : c.texts[0];
+		std::string error;
+		if (panelUi_.snapshot(path, error)) note("panel picture saved to " + path);
+		else note(error, true);
+		return;
+	} else {
+		note("unknown OSC command " + c.address, true);
+		return;
+	}
+	panelUi_.inject(input);
 }
 
 void Instrument::sendToAudio(float dtSeconds) {
@@ -577,6 +705,8 @@ void Instrument::modeChanged(Mode mode) {
 
 void Instrument::shutdown() {
 	stopRecording();
+	if (i2c_) i2c_->stop(); // screen off
+	jobs_.waitIdle();       // finish writing the remembered preset / a save
 	audio_.stop();
 	panel_.pulseRelayBlocking(loaded_.profile.hardware.relayPulseMs); // turn the speaker off
 	panel_.allOff();

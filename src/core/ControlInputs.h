@@ -11,7 +11,12 @@
 //                     tilted by the configured range either way)
 //   tilt              how far the instrument is tilted in any direction (0..1)
 //   shake             how hard it is being shaken or moved (0..1)
-// Motion sources come from the accelerometer (see MotionProcessor).
+//   spin              how fast it is being rotated, any axis (0..1, gyro)
+//   twist             turning around the vertical axis (0.5 = still, 0 / 1 =
+//                     full rate either way, gyro)
+// Motion sources come from the LSM6DS3TR-C accelerometer + gyroscope (see
+// MotionProcessor). New sources are only ever added at the end, so the ids
+// saved in JSON keep their meaning.
 //
 // This file has no openFrameworks dependency so it can be unit tested anywhere.
 // -----------------------------------------------------------------------------
@@ -42,6 +47,8 @@ enum class ModSource {
 	TiltY,
 	Tilt,
 	Shake,
+	Spin,
+	Twist,
 	Count
 };
 
@@ -61,10 +68,10 @@ ModSource modSourceFromLegacyIndex(int index);
 /// ModSource for sensor index 0..5.
 ModSource sensorSource(int sensorIndex);
 
-/// True for the sources that need the gyro/accelerometer (tilt and shake).
+/// True for the sources that need the gyro/accelerometer (tilt, shake, spin, twist).
 constexpr bool isMotionSource(ModSource source) {
 	return source == ModSource::TiltX || source == ModSource::TiltY || source == ModSource::Tilt
-		|| source == ModSource::Shake;
+		|| source == ModSource::Shake || source == ModSource::Spin || source == ModSource::Twist;
 }
 
 /// The values for one control frame.

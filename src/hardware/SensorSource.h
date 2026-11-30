@@ -4,7 +4,8 @@
 // SensorSource: where sensor readings come from. The rest of the app does not
 // care which one is active.
 //
-//   HardwareSensorSource  MCP3008 ADC (6 balls) + LIS3DH accelerometer (Pi)
+//   HardwareSensorSource  MCP3008 ADC (6 balls) + LSM6DS3TR-C motion sensor
+//                         (accelerometer + gyro, read by the I2cPanel thread)
 //   ReplaySensorSource    a CSV recording (see core/SensorRecording.h)
 //   SimulatedSensorSource SensorSimulator (GUI sliders, ramps, OSC)
 //
@@ -27,7 +28,7 @@ struct SensorFrame {
 	bool isRaw = true;                          ///< true: use `raw`, false: use `normalised`
 	RawSensorFrame raw {};
 	std::array<float, kNumSensors> normalised {};
-	AccelSample accel;
+	MotionSample motion;
 };
 
 class SensorSource {
@@ -45,11 +46,17 @@ public:
 
 	/// Non-fatal problem found by open() (e.g. accelerometer missing), or "".
 	virtual std::string warning() const { return ""; }
+
+	/// True when the readings include real motion (accelerometer, and gyro if
+	/// fitted). False on the Pi with I2C off or no motion sensor answering.
+	virtual bool motionPresent() const { return true; }
 };
 
-/// The Raspberry Pi's ADC and accelerometer (stubs elsewhere: open() fails).
-/// `withAccelerometer` false = never open the accelerometer (profile has no gyro).
-std::unique_ptr<SensorSource> makeHardwareSensorSource(const HardwareSettings & settings, bool withAccelerometer = true);
+class I2cPanel;
+
+/// The Raspberry Pi's ADC (stubs elsewhere: open() fails) and, through
+/// `i2c` (may be null: I2C off), the motion sensor.
+std::unique_ptr<SensorSource> makeHardwareSensorSource(const HardwareSettings & settings, const I2cPanel * i2c);
 
 /// Plays back a CSV recording.
 std::unique_ptr<SensorSource> makeReplaySensorSource(const std::string & path, bool loop);
