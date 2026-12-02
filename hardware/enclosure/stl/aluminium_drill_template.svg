@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80.60mm" height="50.60mm" viewBox="0 0 80.60 50.60">
+  <!-- Print at 100 %. Case outline (front view) and the 2 base mounting holes: drill 2.5 and tap M3, or 3.4 clear. -->
+  <rect x="5.00" y="5.00" width="70.60" height="40.60" rx="3" fill="none" stroke="#000" stroke-width="0.2"/>
+  <rect x="7.70" y="7.70" width="65.20" height="35.20" rx="0.8" fill="none" stroke="#888" stroke-width="0.1" stroke-dasharray="1,1"/>
+  <circle cx="29.80" cy="25.30" r="1.6" fill="none" stroke="#000" stroke-width="0.2"/>
+  <path d="M26.80,25.30 H32.80 M29.80,22.30 V28.30" stroke="#000" stroke-width="0.1"/>
+  <circle cx="53.80" cy="25.30" r="1.6" fill="none" stroke="#000" stroke-width="0.2"/>
+  <path d="M50.80,25.30 H56.80 M53.80,22.30 V28.30" stroke="#000" stroke-width="0.1"/>
+  <text x="5.00" y="49.40" font-size="2.4" font-family="sans-serif">Gaugemancy panel v3 - JST cable on the LEFT - 10 mm check: </text>
+  <path d="M65.60,48.60 h10" stroke="#000" stroke-width="0.3"/>
+</svg>

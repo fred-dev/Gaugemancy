@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="720" viewBox="0 0 1000 720" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <rect width="1000" height="720" fill="#ffffff"/>
+  <text x="500" y="34" text-anchor="middle" font-size="20" font-weight="bold">Main wiring: 4 wires from the Pi (5V · GND · SDA · SCL), everything runs at 3.3V</text>
+  <text x="500" y="54" text-anchor="middle" fill="#555">Logical diagram: pins are drawn in the order that keeps lines straight, not their physical order on each board</text>
+
+  <!-- ===== Raspberry Pi ===== -->
+  <rect x="40" y="90" width="190" height="240" rx="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="2"/>
+  <text x="135" y="115" text-anchor="middle" font-weight="bold" font-size="15">Raspberry Pi</text>
+  <text x="135" y="132" text-anchor="middle" fill="#555" font-size="11">(via the JST-XH on the case)</text>
+  <g font-size="12">
+    <text x="222" y="174" text-anchor="end">5V  (pin 2/4)</text>
+    <text x="222" y="214" text-anchor="end">SDA (pin 3)</text>
+    <text x="222" y="254" text-anchor="end">SCL (pin 5)</text>
+    <text x="222" y="294" text-anchor="end">GND (pin 6)</text>
+  </g>
+
+  <!-- bus rails -->
+  <g stroke-width="4" fill="none">
+    <line x1="300" y1="150" x2="300" y2="240" stroke="#d62728"/>
+    <line x1="330" y1="150" x2="330" y2="330" stroke="#1f77b4"/>
+    <line x1="360" y1="150" x2="360" y2="330" stroke="#e6a700"/>
+    <line x1="390" y1="150" x2="390" y2="330" stroke="#222"/>
+  </g>
+  <g font-size="11" font-weight="bold" text-anchor="middle">
+    <text x="300" y="142" fill="#d62728">5V</text>
+    <text x="330" y="142" fill="#1f77b4">SDA</text>
+    <text x="360" y="142" fill="#b38300">SCL</text>
+    <text x="390" y="142" fill="#222">GND</text>
+  </g>
+  <g stroke-width="3">
+    <line x1="230" y1="170" x2="300" y2="170" stroke="#d62728"/>
+    <line x1="230" y1="210" x2="330" y2="210" stroke="#1f77b4"/>
+    <line x1="230" y1="250" x2="360" y2="250" stroke="#e6a700"/>
+    <line x1="230" y1="290" x2="390" y2="290" stroke="#222"/>
+  </g>
+  <g><circle cx="300" cy="170" r="5" fill="#d62728"/><circle cx="330" cy="210" r="5" fill="#1f77b4"/>
+     <circle cx="360" cy="250" r="5" fill="#e6a700"/><circle cx="390" cy="290" r="5" fill="#222"/></g>
+
+  <!-- ===== HW-787AB ===== -->
+  <rect x="520" y="80" width="420" height="120" rx="10" fill="#e3f2fd" stroke="#1565c0" stroke-width="2"/>
+  <text x="730" y="108" text-anchor="middle" font-weight="bold" font-size="15">HW-787AB</text>
+  <text x="730" y="127" text-anchor="middle" fill="#555" font-size="11">SSD1306 128×64 OLED @ 0x3C · EC11 encoder · CONFIRM · BACK</text>
+  <text x="730" y="145" text-anchor="middle" fill="#555" font-size="11">physical header order (front, L→R): CON SDA SCL PSH TRA TRB BAK GND VCC</text>
+  <g font-size="11" font-weight="bold" text-anchor="middle">
+    <text x="560" y="190">CON</text><text x="605" y="190">SDA</text><text x="650" y="190">SCL</text>
+    <text x="695" y="190">PSH</text><text x="740" y="190">TRA</text><text x="785" y="190">TRB</text>
+    <text x="830" y="190">BAK</text><text x="875" y="190">GND</text><text x="920" y="190">VCC</text>
+  </g>
+
+  <!-- ===== ATtiny1616 ===== -->
+  <rect x="520" y="420" width="450" height="130" rx="10" fill="#fff3e0" stroke="#e65100" stroke-width="2"/>
+  <g font-size="11" font-weight="bold" text-anchor="middle">
+    <text x="560" y="440">3</text><text x="605" y="440">SDA</text><text x="650" y="440">SCL</text>
+    <text x="695" y="440">2</text><text x="740" y="440">0</text><text x="785" y="440">1</text>
+    <text x="830" y="440">4</text><text x="875" y="440">G</text><text x="920" y="440" fill="#c2185b">3V</text>
+    <text x="955" y="440" fill="#d62728">VIN</text>
+  </g>
+  <text x="745" y="470" text-anchor="middle" font-weight="bold" font-size="15">Adafruit ATtiny1616 seesaw breakout</text>
+  <text x="745" y="488" text-anchor="middle" fill="#555" font-size="11">I2C 0x49 · firmware hw787_seesaw · <tspan fill="#c2185b" font-weight="bold">SJ1 moved to 3V</tspan> (docs/power_mod)</text>
+  <text x="745" y="504" text-anchor="middle" fill="#555" font-size="11">5V on VIN → onboard 3.3V regulator → logic, pull-ups, QT sockets, 3V pin</text>
+  <rect x="535" y="520" width="44" height="22" fill="#eee" stroke="#666"/><text x="557" y="535" text-anchor="middle" font-size="10">QT L</text>
+  <rect x="912" y="520" width="44" height="22" fill="#eee" stroke="#666"/><text x="934" y="535" text-anchor="middle" font-size="10">QT R</text>
+
+  <!-- HW-787AB <-> ATtiny vertical links -->
+  <g stroke-width="3">
+    <line x1="560" y1="200" x2="560" y2="420" stroke="#2ca02c"/>
+    <line x1="605" y1="200" x2="605" y2="420" stroke="#1f77b4"/>
+    <line x1="650" y1="200" x2="650" y2="420" stroke="#e6a700"/>
+    <line x1="695" y1="200" x2="695" y2="420" stroke="#2ca02c"/>
+    <line x1="740" y1="200" x2="740" y2="420" stroke="#2ca02c"/>
+    <line x1="785" y1="200" x2="785" y2="420" stroke="#2ca02c"/>
+    <line x1="830" y1="200" x2="830" y2="420" stroke="#2ca02c"/>
+    <line x1="875" y1="200" x2="875" y2="420" stroke="#222"/>
+    <line x1="920" y1="200" x2="920" y2="420" stroke="#e05a9a"/>
+  </g>
+  <g font-size="10" fill="#1b5e20" text-anchor="middle">
+    <rect x="533" y="352" width="54" height="16" fill="#fff"/><text x="560" y="364">Confirm</text>
+    <rect x="672" y="352" width="46" height="16" fill="#fff"/><text x="695" y="364">push</text>
+    <rect x="720" y="372" width="40" height="16" fill="#fff"/><text x="740" y="384">enc A</text>
+    <rect x="765" y="352" width="40" height="16" fill="#fff"/><text x="785" y="364">enc B</text>
+    <rect x="810" y="372" width="40" height="16" fill="#fff"/><text x="830" y="384">Back</text>
+    <rect x="890" y="342" width="60" height="30" fill="#fff"/><text x="920" y="354" fill="#c2185b">3.3V</text><text x="920" y="367" fill="#c2185b">(not VIN)</text>
+  </g>
+
+  <!-- rails -> taps -->
+  <g stroke-width="3" fill="none">
+    <polyline points="300,230 955,230 955,420" stroke="#d62728"/>
+    <polyline points="330,255 605,255" stroke="#1f77b4"/>
+    <polyline points="360,280 650,280" stroke="#e6a700"/>
+    <polyline points="390,305 875,305" stroke="#222"/>
+  </g>
+  <g><circle cx="300" cy="230" r="5" fill="#d62728"/>
+     <circle cx="330" cy="255" r="5" fill="#1f77b4"/><circle cx="605" cy="255" r="5" fill="#1f77b4"/>
+     <circle cx="360" cy="280" r="5" fill="#e6a700"/><circle cx="650" cy="280" r="5" fill="#e6a700"/>
+     <circle cx="390" cy="305" r="5" fill="#222"/><circle cx="875" cy="305" r="5" fill="#222"/></g>
+  <text x="640" y="224" font-size="11" fill="#d62728" font-weight="bold">5V only goes to the ATtiny VIN pin</text>
+
+  <!-- ===== LSM6DS3TR-C via STEMMA QT ===== -->
+  <rect x="225" y="440" width="250" height="110" rx="10" fill="#f3e5f5" stroke="#6a1b9a" stroke-width="2"/>
+  <text x="350" y="470" text-anchor="middle" font-weight="bold" font-size="14">Adafruit LSM6DS3TR-C</text>
+  <text x="350" y="488" text-anchor="middle" fill="#555" font-size="11">6-DoF accel + gyro · I2C 0x6A</text>
+  <text x="350" y="504" text-anchor="middle" fill="#555" font-size="11">STEMMA QT cable (3.3V, GND, SDA, SCL)</text>
+  <text x="350" y="520" text-anchor="middle" fill="#555" font-size="11">from either ATtiny QT socket</text>
+  <path d="M 535 531 C 510 531, 500 520, 475 520" stroke="#999" stroke-width="6" fill="none"/>
+
+  <!-- address summary -->
+  <rect x="520" y="575" width="450" height="58" rx="8" fill="#fafafa" stroke="#bbb"/>
+  <text x="535" y="596" font-weight="bold">I2C addresses on the bus (400 kHz)</text>
+  <text x="535" y="616" font-size="12">0x3C OLED · 0x49 ATtiny1616 seesaw · 0x6A LSM6DS3TR-C</text>
+
+  <!-- legend -->
+  <g font-size="11">
+    <line x1="40" y1="665" x2="70" y2="665" stroke="#d62728" stroke-width="4"/><text x="76" y="669">5V</text>
+    <line x1="110" y1="665" x2="140" y2="665" stroke="#e05a9a" stroke-width="4"/><text x="146" y="669">3.3V (from ATtiny 3V pin)</text>
+    <line x1="300" y1="665" x2="330" y2="665" stroke="#1f77b4" stroke-width="4"/><text x="336" y="669">SDA</text>
+    <line x1="380" y1="665" x2="410" y2="665" stroke="#e6a700" stroke-width="4"/><text x="416" y="669">SCL</text>
+    <line x1="460" y1="665" x2="490" y2="665" stroke="#222" stroke-width="4"/><text x="496" y="669">GND</text>
+    <line x1="545" y1="665" x2="575" y2="665" stroke="#2ca02c" stroke-width="4"/><text x="581" y="669">encoder / buttons</text>
+    <line x1="700" y1="665" x2="730" y2="665" stroke="#999" stroke-width="6"/><text x="736" y="669">STEMMA QT cable</text>
+    <text x="40" y="696" fill="#555">Dots = connected. In the case, GND/SDA/SCL from the JST-XH go in through a STEMMA QT pigtail (red wire cut back) and 5V by a separate wire to VIN.</text>
+    <text x="40" y="712" fill="#555">Never feed 5V into a STEMMA QT socket. On the 3.3V test Pi, Pi pin 1 (3.3V) into VIN also works (the regulator passes ~3.1V).</text>
+  </g>
+</svg>

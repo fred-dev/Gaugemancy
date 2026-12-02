@@ -1,0 +1,22 @@
+# systemd unit: start the HW-787AB / LSM6DS3TR-C demo at boot (hardware check, then menu + live views).
+# Installed by pi/install_demo_service.sh. Control it with:
+#   sudo systemctl stop hw787-demo      (stop now)
+#   sudo systemctl disable hw787-demo   (don't start at boot)
+#   journalctl -u hw787-demo -f         (log: device check results)
+[Unit]
+Description=HW-787AB + LSM6DS3TR-C I2C hardware demo (OLED menu)
+After=systemd-modules-load.service network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/i2cui/cpp
+# wait (up to 30 s) for the I2C bus device to exist
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 30); do [ -e /dev/i2c-1 ] && exit 0; sleep 1; done; exit 1'
+ExecStart=/home/pi/i2cui/cpp/hw787_demo --quiet
+# exits only if the OLED is missing (or on stop) -> retry, so plugging it in later works
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

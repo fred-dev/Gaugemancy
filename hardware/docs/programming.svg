@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <rect width="1000" height="560" fill="#ffffff"/>
+  <text x="500" y="34" text-anchor="middle" font-size="20" font-weight="bold">Programming rig: flash the ATtiny1616 seesaw breakout over UPDI</text>
+  <text x="500" y="54" text-anchor="middle" fill="#555">Done once, on the bench, before the breakout goes into the main build. Nothing else needs to be connected.</text>
+
+  <!-- Pi -->
+  <rect x="40" y="90" width="230" height="300" rx="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="2"/>
+  <text x="155" y="115" text-anchor="middle" font-weight="bold" font-size="15">Raspberry Pi</text>
+  <text x="155" y="132" text-anchor="middle" fill="#555" font-size="11">UART enabled (setup_pi.sh)</text>
+  <g font-size="12">
+    <text x="262" y="174" text-anchor="end">pin 1 · 3.3V</text>
+    <text x="262" y="214" text-anchor="end">pin 6 · GND</text>
+    <text x="262" y="284" text-anchor="end">pin 8 · TXD (GPIO14)</text>
+    <text x="262" y="344" text-anchor="end">pin 10 · RXD (GPIO15)</text>
+    <text x="262" y="244" text-anchor="end" fill="#888" font-size="11">pins 3/5 SDA/SCL: optional</text>
+  </g>
+
+  <!-- ATtiny -->
+  <rect x="690" y="110" width="270" height="260" rx="10" fill="#fff3e0" stroke="#e65100" stroke-width="2"/>
+  <g font-size="12" font-weight="bold">
+    <text x="700" y="174">Vin</text>
+    <text x="700" y="214">G</text>
+    <text x="700" y="314">UPDI</text>
+  </g>
+  <text x="825" y="250" text-anchor="middle" font-weight="bold" font-size="14">Adafruit ATtiny1616</text>
+  <text x="825" y="268" text-anchor="middle" font-weight="bold" font-size="14">seesaw breakout</text>
+  <text x="825" y="350" text-anchor="middle" fill="#555" font-size="11">signature 1E9421</text>
+
+  <!-- power -->
+  <line x1="270" y1="170" x2="690" y2="170" stroke="#d62728" stroke-width="3"/>
+  <line x1="270" y1="210" x2="690" y2="210" stroke="#222" stroke-width="3"/>
+
+  <!-- UPDI -->
+  <g stroke="#8e44ad" stroke-width="3" fill="none">
+    <polyline points="270,280 400,280"/>
+    <rect x="400" y="268" width="90" height="24" fill="#fff" stroke="#8e44ad"/>
+    <polyline points="490,280 560,280 560,310 690,310"/>
+    <polyline points="270,340 560,340 560,310"/>
+  </g>
+  <circle cx="560" cy="310" r="7" fill="#8e44ad"/>
+  <text x="445" y="285" text-anchor="middle" font-size="13" font-weight="bold" fill="#8e44ad">2.2 kΩ</text>
+  <text x="445" y="312" text-anchor="middle" font-size="11" fill="#8e44ad">TX through the resistor</text>
+  <text x="420" y="362" text-anchor="middle" font-size="11" fill="#8e44ad">RX straight to the node (no resistor)</text>
+  <text x="575" y="300" font-size="11" fill="#8e44ad">node</text>
+
+  <!-- notes -->
+  <rect x="40" y="410" width="920" height="125" rx="8" fill="#fafafa" stroke="#bbb"/>
+  <g font-size="12">
+    <text x="55" y="432" font-weight="bold">Notes</text>
+    <text x="55" y="452">• Resistor 2.2 kΩ (red-red-red) was used; 1 k–4.7 k works. 47 k / 470 k does NOT (the Pi loses its own echo and pymcuprog fails).</text>
+    <text x="55" y="472">• Wrong: TX and RX joined directly with the resistor going to UPDI. The chip's replies are swamped and the ping fails.</text>
+    <text x="55" y="492">• From ~/i2cui on the Pi: ./flash_attiny.sh ping   →   ./flash_attiny.sh backup   →   ./flash_attiny.sh write &lt;file.hex&gt;</text>
+    <text x="55" y="512">• Optional: also connect SDA/SCL (pins 3/5) to check it afterwards with seesaw_test.py info (product 7870).</text>
+    <text x="55" y="530" fill="#555">Power from 3.3V only. The board's logic level follows Vin.</text>
+  </g>
+</svg>

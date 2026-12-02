@@ -1,0 +1,11 @@
+Quantity,Digi-Key Part Number,Manufacturer Part Number,Manufacturer,Customer Reference,Description
+2,S7007-ND,PPTC091LFBN-RC,Sullins Connector Solutions,J1 J4,"Socket 1x9, 2.54 mm, 8.5 mm high, through hole (HW-787AB and LSM6DS3TR-C plug in)"
+2,S7008-ND,PPTC101LFBN-RC,Sullins Connector Solutions,J2 J3,"Socket 1x10, 2.54 mm, 8.5 mm high, through hole (ATtiny1616 plugs in)"
+1,,PPTC051LFBN-RC,Sullins Connector Solutions,J7,"Socket 1x5, 2.54 mm, 8.5 mm high, through hole (LSM6DS3TR-C second header, support only)"
+1,455-2243-ND,S4B-XH-A(LF)(SN),JST Sales America,J5,"JST XH 4-pin side-entry header, 2.5 mm (to the Pi)"
+1,S1012EC-40-ND,PREC040SAAN-RC,Sullins Connector Solutions,J6 + module headers,"Male header 1x40, 2.54 mm, 2.5 mm insulator, 5.84 mm mating pin: cut into 10 + 10 (ATtiny), 9 + 5 (LSM6DS3TR-C), 2 (J6 UPDI)"
+4,732-12997-ND,970110365,Wurth Elektronik,HW-787AB to carrier,"Hex standoff M3 female/female 11 mm, polyamide (nylon) black, 6 mm AF"
+2,,970110155,Wurth Elektronik,LSM6DS3TR-C to carrier,"Hex standoff M2.5 female/female 11 mm, polyamide black"
+1,1528-4256-ND,4256,Adafruit Industries,Base rim (2 used),"Brass heat-set inserts M3 x 3 mm, pack of 50"
+1,455-2267-ND,XHP-4,JST Sales America,Pi cable,"JST XH 4-pin housing, for the Pi lead"
+6,,SXH-001T-P0.6,JST Sales America,Pi cable,"JST XH crimp contacts, 26-28 AWG (4 used + 2 spare)"
