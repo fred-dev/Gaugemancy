@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write hw787_carrier.kicad_sch from design.py: one connector symbol per board
-socket, a net label on every connected pin and a no-connect flag on the others.
+header, a net label on every connected pin and a no-connect flag on the others.
 
     python3 tools/make_schematic.py && kicad-cli sch upgrade hw787_carrier.kicad_sch
 """
@@ -12,7 +12,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from design import NETS, PARTS  # noqa: E402
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SYMLIB = "/Applications/KiCad/KiCad.app/Contents/SharedSupport/symbols/Connector_Generic.kicad_sym"
+SYMDIR = "/Applications/KiCad/KiCad.app/Contents/SharedSupport/symbols/"
+
+
+def lib_of(sym):
+    return "Device" if sym == "R" else "Connector_Generic"
+
+
+def symlib(sym):
+    return SYMDIR + lib_of(sym) + ".kicad_sym"
 NAME = "hw787_carrier"
 ROOT_UUID = str(uuid.uuid5(uuid.NAMESPACE_URL, "gaugemancy/hw787_carrier/root"))
 
@@ -36,7 +44,7 @@ def block(text, start):
 def pin_positions(name):
     """{pin number: (x, y)} of a library symbol, symbol coordinates (y up)."""
     import re
-    text = open(SYMLIB).read()
+    text = open(symlib(name)).read()
     b = block(text, text.index('(symbol "%s"' % name))
     pins = {}
     for m in re.finditer(r'\(pin \w+ \w+\s*\(at ([-\d.]+) ([-\d.]+) [-\d.]+\)', b):
@@ -47,21 +55,23 @@ def pin_positions(name):
 
 
 def lib_symbol(name):
-    text = open(SYMLIB).read()
+    text = open(symlib(name)).read()
     b = block(text, text.index('(symbol "%s"' % name))
     # Top-level name gets the library prefix; unit names keep the bare name.
-    return b.replace('(symbol "%s"' % name, '(symbol "Connector_Generic:%s"' % name, 1)
+    return b.replace('(symbol "%s"' % name, '(symbol "%s:%s"' % (lib_of(name), name), 1)
 
 
 # Placement on an A4 sheet (mm): (x, y) of each symbol's origin.
-PLACE = {"J5": (40.64, 50.8), "J1": (101.6, 50.8), "J2": (165.1, 50.8), "J3": (165.1, 109.22), "J4": (101.6, 116.84), "J6": (40.64, 101.6), "J7": (40.64, 132.08)}
+PLACE = {"J5": (40.64, 50.8), "J1": (101.6, 50.8), "J2": (165.1, 50.8), "J3": (165.1, 109.22), "J4": (101.6, 116.84), "J6": (40.64, 101.6), "R1": (66.04, 81.28), "J7": (40.64, 132.08)}
 TITLE_TEXT = [
     "HW-787AB carrier board - Gaugemancy control panel",
     "Front: HW-787AB screen + knob board (J1). Back: ATtiny1616 seesaw (J2, J3), LSM6DS3TR-C (J4),",
-    "JST-XH to the Pi (J5), UPDI programming header (J6), J7 holds the LSM6DS3TR-C's second header (not connected).",
+    "JST-XH to the Pi (J5), UPDI programming header (J6) with its 2.2k resistor (R1), J7 holds the LSM6DS3TR-C's second header (not connected).",
     "Power: Pi 5V -> ATtiny VIN only; the ATtiny's 3.3V regulator feeds the HW-787AB and the LSM6DS3TR-C.",
     "The ATtiny's SJ1 jumper must be set to 3V so its I2C pull-ups go to 3.3V (docs/BUILD_NOTES.md 2a).",
-    "Programming: Pi TX -> 2.2k -> J6 UPDI <- Pi RX, Pi GND -> J6 GND, with the panel powered from J5.",
+    "Programming: two wires, Pi RX (pin 10) -> J6.1 and Pi TX (pin 8) -> J6.2; GND and power come through J5.",
+    "Assembly: no sockets. Every board is soldered on 2.54 mm male headers (J1..J4, J7):",
+    "the HW-787AB 3 mm above the carrier on M3 nylon spacers, the modules on the headers' 2.5 mm plastic.",
 ]
 
 
@@ -80,14 +90,18 @@ def main():
 
     for ref, (sym, value, fp, names, desc) in PARTS.items():
         x, y = PLACE[ref]
-        n = int(sym.split("x")[1])
+        n = len(names)
         sid = uid("sym", ref)
-        out.append('  (symbol (lib_id "Connector_Generic:%s") (at %.2f %.2f 0) (unit 1)' % (sym, x, y))
+        out.append('  (symbol (lib_id "%s:%s") (at %.2f %.2f 0) (unit 1)' % (lib_of(sym), sym, x, y))
         out.append('    (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)')
         out.append('    (uuid "%s")' % sid)
-        out.append('    (property "Reference" "%s" (at %.2f %.2f 0) (effects (font (size 1.27 1.27))))' % (ref, x, y - 1.27 * n - 2.5))
-        out.append('    (property "Value" "%s" (at %.2f %.2f 0) (effects (font (size 1.27 1.27))))'
-                   % (value, x, y + 1.27 * n + 3.0))
+        if sym == "R":   # beside the body, clear of the pin labels
+            rx, ry, vx, vy, just = x + 2.54, y - 1.0, x + 2.54, y + 1.5, " (justify left)"
+        else:
+            rx, ry, vx, vy, just = x, y - 1.27 * n - 2.5, x, y + 1.27 * n + 3.0, ""
+        out.append('    (property "Reference" "%s" (at %.2f %.2f 0) (effects (font (size 1.27 1.27))%s))' % (ref, rx, ry, just))
+        out.append('    (property "Value" "%s" (at %.2f %.2f 0) (effects (font (size 1.27 1.27))%s))'
+                   % (value, vx, vy, just))
         out.append('    (property "Footprint" "%s" (at %.2f %.2f 0) (effects (font (size 1.27 1.27)) (hide yes)))' % (fp, x, y))
         out.append('    (property "Datasheet" "" (at %.2f %.2f 0) (effects (font (size 1.27 1.27)) (hide yes)))' % (x, y))
         out.append('    (property "Description" "%s" (at %.2f %.2f 0) (effects (font (size 1.27 1.27)) (hide yes)))'
@@ -107,6 +121,8 @@ def main():
             else:
                 out.append('  (no_connect (at %.2f %.2f) (uuid "%s"))' % (px, py, uid("nc", ref, k)))
             # Pin function next to the symbol, for reading the sheet.
+            if sym == "R":
+                continue
             out.append('  (text "%s" (at %.2f %.2f 0) (effects (font (size 1 1)) (justify left)) (uuid "%s"))'
                        % (names[k - 1], x + 2.0, py, uid("pinname", ref, k)))
         out.append('  (text "%s" (at %.2f %.2f 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "%s"))'

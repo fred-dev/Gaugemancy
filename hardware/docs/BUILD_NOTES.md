@@ -173,6 +173,10 @@ Check, with everything wired: `ssh pi@192.168.1.118 '/usr/sbin/i2cdetect -y 1'` 
 The breakout is flashed **on its own**, before it goes into the main build. Nothing else needs to
 be connected.
 
+Once it is on the carrier board (`../pcb`), reprogramming needs no rig: the 2.2 kΩ resistor is
+on the carrier (R1). With the panel plugged into the Pi, wire Pi pin 8 (TX) to J6 **TX** and Pi
+pin 10 (RX) to J6 **RX**, and nothing else.
+
 | Pi pin | Connects to |
 |---|---|
 | 1 (3.3V) | ATtiny **Vin** |

@@ -1382,6 +1382,146 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 	)
 	(text "TRB"
 		(exclude_from_sim no)
@@ -1404,6 +1544,28 @@
 			(justify left)
 		)
 		(uuid "06cc1241-496e-5515-ba2b-163d7fd8348a")
+	)
+	(text "Assembly: no sockets. Every board is soldered on 2.54 mm male headers (J1..J4, J7):"
+		(exclude_from_sim no)
+		(at 25 175.2 0)
+		(effects
+			(font
+				(size 1.4 1.4)
+			)
+			(justify left)
+		)
+		(uuid "08fa80db-b300-5e3e-880e-03f4111be7d0")
+	)
+	(text "SerialUPDI resistor: Pi TX -> 2.2k -> UPDI (1k..4.7k works)"
+		(exclude_from_sim no)
+		(at 54.04 72.24 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "1c45b255-b214-5883-981e-f6c1781b80c5")
 	)
 	(text "HW-787AB carrier board - Gaugemancy control panel"
 		(exclude_from_sim no)
@@ -1438,7 +1600,7 @@
 		)
 		(uuid "2c5e8316-831b-591c-9910-bfdb7cd9f0e1")
 	)
-	(text "UPDI"
+	(text "Pi RX"
 		(exclude_from_sim no)
 		(at 42.64 101.6 0)
 		(effects
@@ -1768,7 +1930,7 @@
 		)
 		(uuid "851f816f-5a38-5ea4-91bb-520910b85420")
 	)
-	(text "Socket for the HW-787AB screen + knob board (front)"
+	(text "Soldered header: HW-787AB screen + knob board (front)"
 		(exclude_from_sim no)
 		(at 89.6 32.87 0)
 		(effects
@@ -1790,7 +1952,18 @@
 		)
 		(uuid "8d0a87da-1003-5108-8867-c68499977fcc")
 	)
-	(text "Socket for the LSM6DS3TR-C motion sensor (back)"
+	(text "the HW-787AB 3 mm above the carrier on M3 nylon spacers, the modules on the headers' 2.5 mm plastic."
+		(exclude_from_sim no)
+		(at 25 179.4 0)
+		(effects
+			(font
+				(size 1.4 1.4)
+			)
+			(justify left)
+		)
+		(uuid "9054ff6b-ce35-51a7-b603-1799831a28ed")
+	)
+	(text "Soldered header: LSM6DS3TR-C (back)"
 		(exclude_from_sim no)
 		(at 89.6 98.91 0)
 		(effects
@@ -1801,7 +1974,7 @@
 		)
 		(uuid "94ea83a7-e2ee-5307-a4b9-df61b8e93197")
 	)
-	(text "Socket for the LSM6DS3TR-C's second header: holds the board, not connected"
+	(text "LSM6DS3TR-C second row: holds it, no nets"
 		(exclude_from_sim no)
 		(at 28.64 119.23 0)
 		(effects
@@ -1867,7 +2040,7 @@
 		)
 		(uuid "ad591880-8b65-537c-b9ee-a81ab34a9ea1")
 	)
-	(text "Programming: Pi TX -> 2.2k -> J6 UPDI <- Pi RX, Pi GND -> J6 GND, with the panel powered from J5."
+	(text "Programming: two wires, Pi RX (pin 10) -> J6.1 and Pi TX (pin 8) -> J6.2; GND and power come through J5."
 		(exclude_from_sim no)
 		(at 25 171 0)
 		(effects
@@ -1922,7 +2095,7 @@
 		)
 		(uuid "b1564519-9e70-5cc2-9f28-56287c16cc8b")
 	)
-	(text "JST-XH to the Pi (J5), UPDI programming header (J6), J7 holds the LSM6DS3TR-C's second header (not connected)."
+	(text "JST-XH to the Pi (J5), UPDI programming header (J6) with its 2.2k resistor (R1), J7 holds the LSM6DS3TR-C's second header (not connected)."
 		(exclude_from_sim no)
 		(at 25 158.4 0)
 		(effects
@@ -1944,7 +2117,7 @@
 		)
 		(uuid "b769fef8-695a-582d-89df-a10b1763012d")
 	)
-	(text "ATtiny programming: Pi TX -> 2.2k -> UPDI <- Pi RX, plus GND"
+	(text "ATtiny programming: Pi RX (pin 10) and Pi TX (pin 8); GND through J5"
 		(exclude_from_sim no)
 		(at 28.64 92.56 0)
 		(effects
@@ -1955,7 +2128,7 @@
 		)
 		(uuid "c52708e9-7488-567a-bd81-a71c92f2c6c1")
 	)
-	(text "Socket for the ATtiny1616 seesaw, pins 0..SCL (back)"
+	(text "Soldered header: ATtiny1616, pins 0..SCL (back)"
 		(exclude_from_sim no)
 		(at 153.1 31.6 0)
 		(effects
@@ -1977,7 +2150,7 @@
 		)
 		(uuid "d4f4f974-8c58-5232-b52c-b917d171ddb5")
 	)
-	(text "GND"
+	(text "Pi TX"
 		(exclude_from_sim no)
 		(at 42.64 104.14 0)
 		(effects
@@ -2021,7 +2194,7 @@
 		)
 		(uuid "ed61bbaa-5602-523c-afaf-5bbd7a6d225a")
 	)
-	(text "Socket for the ATtiny1616 seesaw, VIN..11 (back)"
+	(text "Soldered header: ATtiny1616, VIN..11 (back)"
 		(exclude_from_sim no)
 		(at 153.1 90.02 0)
 		(effects
@@ -2151,7 +2324,17 @@
 		)
 		(uuid "003dda92-e369-52d5-a9fc-4ecd689407e2")
 	)
-	(label "GND"
+	(label "UPDI_TX"
+		(at 66.04 77.47 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "0ce1a526-5ca8-510e-89d7-b5c01afb72eb")
+	)
+	(label "UPDI_TX"
 		(at 35.56 104.14 180)
 		(effects
 			(font
@@ -2170,6 +2353,16 @@
 			(justify right bottom)
 		)
 		(uuid "101fd7fc-81bb-5f01-b812-24f7e6ee7ba8")
+	)
+	(label "UPDI"
+		(at 66.04 85.09 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "241f2c56-8a97-5e8e-882d-824ffc6577b5")
 	)
 	(label "SCL"
 		(at 96.52 45.72 180)
@@ -2463,7 +2656,7 @@
 				)
 			)
 		)
-		(property "Value" "UPDI"
+		(property "Value" "UPDI Pi TX/RX"
 			(at 40.64 107.14 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2495,7 +2688,7 @@
 				)
 			)
 		)
-		(property "Description" "ATtiny programming: Pi TX -> 2.2k -> UPDI <- Pi RX, plus GND"
+		(property "Description" "ATtiny programming: Pi RX (pin 10) and Pi TX (pin 8); GND through J5"
 			(at 40.64 101.6 0)
 			(hide yes)
 			(show_name no)
@@ -2575,7 +2768,7 @@
 				)
 			)
 		)
-		(property "Description" "Socket for the HW-787AB screen + knob board (front)"
+		(property "Description" "Soldered header: HW-787AB screen + knob board (front)"
 			(at 101.6 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -2762,7 +2955,7 @@
 				)
 			)
 		)
-		(property "Description" "Socket for the ATtiny1616 seesaw, VIN..11 (back)"
+		(property "Description" "Soldered header: ATtiny1616, VIN..11 (back)"
 			(at 165.1 109.22 0)
 			(hide yes)
 			(show_name no)
@@ -2807,6 +3000,88 @@
 			(project "hw787_carrier"
 				(path "/523be347-0289-5c55-aed4-8383da865817"
 					(reference "J3")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 66.04 81.28 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "803959d6-4b49-573b-89d1-acdfee32b71a")
+		(property "Reference" "R1"
+			(at 68.58 80.28 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "2.2k"
+			(at 68.58 82.78 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal"
+			(at 66.04 81.28 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 66.04 81.28 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "SerialUPDI resistor: Pi TX -> 2.2k -> UPDI (1k..4.7k works)"
+			(at 66.04 81.28 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "2fadf632-4975-5caf-972f-8a005d7b2043")
+		)
+		(pin "2"
+			(uuid "7d0a5001-eab3-5540-84b5-8a918c800b8e")
+		)
+		(instances
+			(project "hw787_carrier"
+				(path "/523be347-0289-5c55-aed4-8383da865817"
+					(reference "R1")
 					(unit 1)
 				)
 			)
@@ -2866,7 +3141,7 @@
 				)
 			)
 		)
-		(property "Description" "Socket for the LSM6DS3TR-C's second header: holds the board, not connected"
+		(property "Description" "LSM6DS3TR-C second row: holds it, no nets"
 			(at 40.64 132.08 0)
 			(hide yes)
 			(show_name no)
@@ -2955,7 +3230,7 @@
 				)
 			)
 		)
-		(property "Description" "Socket for the ATtiny1616 seesaw, pins 0..SCL (back)"
+		(property "Description" "Soldered header: ATtiny1616, pins 0..SCL (back)"
 			(at 165.1 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -3059,7 +3334,7 @@
 				)
 			)
 		)
-		(property "Description" "Socket for the LSM6DS3TR-C motion sensor (back)"
+		(property "Description" "Soldered header: LSM6DS3TR-C (back)"
 			(at 101.6 116.84 0)
 			(hide yes)
 			(show_name no)

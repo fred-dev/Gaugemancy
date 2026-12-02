@@ -26,23 +26,47 @@ def main():
     if not any(z.GetNetCode() == gnd and not z.GetIsRuleArea() for z in board.Zones()):
         B.zone(board, gnd, pcbnew.F_Cu, "GND front")
         B.zone(board, gnd, pcbnew.B_Cu, "GND back")
+    # The ATtiny's GND pin (J3 pin 3) is boxed in by tracks on the back: solid, not spokes.
+    # Set here too, because the FreeRouting import does not keep pad zone settings.
+    # (found by position: iterating footprints here confuses KiCad 10's SWIG later on)
+    full_at = D.tiny_pin("R", D.TINY_ROW_R.index("GND") + 1)
     # Pad boxes first: in KiCad 10's Python, footprint lists read after a board.Remove()
     # can come back as untyped objects.
     pad_boxes = []
     for p in board.GetPads():
         bb = p.GetBoundingBox()
         x0, y0 = pcbnew.ToMM(bb.GetX()) - B.OX, pcbnew.ToMM(bb.GetY()) - B.OY
+        c = p.GetPosition()
+        if p.GetNetCode() == gnd and abs(pcbnew.ToMM(c.x) - B.OX - full_at[0]) < 0.01 \
+                and abs(pcbnew.ToMM(c.y) - B.OY - full_at[1]) < 0.01:
+            p.SetLocalZoneConnection(pcbnew.ZONE_CONNECTION_FULL)
         pad_boxes.append((x0, y0, x0 + pcbnew.ToMM(bb.GetWidth()), y0 + pcbnew.ToMM(bb.GetHeight()),
                           p.GetNetCode() == gnd))
-    # remove earlier stitching vias (re-runnable): GND vias with no track ending on them
+    # Read every track and via into plain tuples BEFORE removing anything: in KiCad 10's
+    # Python, objects read after a board.Remove() come back untyped.
     ends = set()
-    for t in board.GetTracks():
+    geo = []          # ("via", is_gnd, x, y, d) / ("track", is_gnd, layer, ax, ay, bx, by, w)
+    stale = []        # earlier stitching vias: GND vias with no track ending on them
+    tracks = list(board.GetTracks())
+    for t in tracks:
         if t.GetClass() == "PCB_TRACK":
             ends.add((t.GetStart().x, t.GetStart().y))
             ends.add((t.GetEnd().x, t.GetEnd().y))
-    for v in list(board.GetTracks()):
-        if v.GetClass() == "PCB_VIA" and v.GetNetCode() == gnd and (v.GetPosition().x, v.GetPosition().y) not in ends:
-            board.Remove(v)
+    for t in tracks:
+        is_gnd = t.GetNetCode() == gnd
+        if t.GetClass() == "PCB_VIA":
+            c = t.GetPosition()
+            if is_gnd and (c.x, c.y) not in ends:
+                stale.append(t)
+                continue
+            geo.append(("via", is_gnd, pcbnew.ToMM(c.x) - B.OX, pcbnew.ToMM(c.y) - B.OY,
+                        pcbnew.ToMM(t.GetWidth(pcbnew.F_Cu))))
+        else:
+            a, b = t.GetStart(), t.GetEnd()
+            geo.append(("track", is_gnd, t.GetLayer(), pcbnew.ToMM(a.x) - B.OX, pcbnew.ToMM(a.y) - B.OY,
+                        pcbnew.ToMM(b.x) - B.OX, pcbnew.ToMM(b.y) - B.OY, pcbnew.ToMM(t.GetWidth())))
+    for v in stale:
+        board.Remove(v)
 
     # occupancy grid of everything that is not GND, inflated for a via
     g = B.Grid()
@@ -65,18 +89,15 @@ def main():
         for layer in (0, 1):
             g.mark_rect(layer, x0, y0, x1, y1, infl + 0.1, k)
     layer_of = {pcbnew.F_Cu: 0, pcbnew.B_Cu: 1}
-    for t in list(board.GetTracks()):
-        k = GND_ID if t.GetNetCode() == gnd else OTHER
-        if t.GetClass() == "PCB_VIA":
-            c = t.GetPosition()
+    for item in geo:
+        k = GND_ID if item[1] else OTHER
+        if item[0] == "via":
+            _, _, x, y, d = item
             for layer in (0, 1):
-                g.mark_disc(layer, pcbnew.ToMM(c.x) - B.OX, pcbnew.ToMM(c.y) - B.OY,
-                            pcbnew.ToMM(t.GetWidth(pcbnew.F_Cu)) / 2 + infl + 0.6, k)
+                g.mark_disc(layer, x, y, d / 2 + infl + 0.6, k)
         else:
-            a, b = t.GetStart(), t.GetEnd()
-            g.mark_segment(layer_of[t.GetLayer()], pcbnew.ToMM(a.x) - B.OX, pcbnew.ToMM(a.y) - B.OY,
-                           pcbnew.ToMM(b.x) - B.OX, pcbnew.ToMM(b.y) - B.OY,
-                           pcbnew.ToMM(t.GetWidth()) / 2 + infl, k)
+            _, _, layer, ax, ay, bx, by, w = item
+            g.mark_segment(layer_of[layer], ax, ay, bx, by, w / 2 + infl, k)
 
     added = []
     y = 2.0

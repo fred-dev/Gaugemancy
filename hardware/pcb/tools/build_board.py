@@ -18,6 +18,7 @@ import pcbnew
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import design as D  # noqa: E402
+import set_3d_models  # noqa: E402
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAME = "hw787_carrier"
@@ -120,7 +121,7 @@ def make_module_outline(name, size, holes, label, rows):
     fp.SetAttributes(pcbnew.FP_EXCLUDE_FROM_POS_FILES | pcbnew.FP_EXCLUDE_FROM_BOM | pcbnew.FP_BOARD_ONLY)
     w, h = size
     rect_item(fp, pcbnew.F_Fab, 0, 0, w, h, 0.1)
-    # silk corner marks just outside the module (a full outline would run over its sockets)
+    # silk corner marks just outside the module (a full outline would run over its headers)
     for (cx, cy, sx, sy) in [(0, 0, 1, 1), (w, 0, -1, 1), (0, h, 1, -1), (w, h, -1, -1)]:
         ox, oy = cx - 0.6 * sx, cy - 0.6 * sy
         for (ax, ay, bx, by) in [(ox, oy, ox + 2.0 * sx, oy), (ox, oy, ox, oy + 2.0 * sy)]:
@@ -230,19 +231,20 @@ def place_all(board, nets):
         board.Add(fp)
         set_ref(fp, ref, value, back)
         place_by_pins(fp, back, pins[0], pins[1], body_dir)
-        if back:   # back-side names are printed next to the sockets; keep the designators on Fab
+        if back:   # back-side names are printed next to the headers; keep the designators on Fab
             fp.Reference().SetLayer(pcbnew.B_Fab)
         fp.SetFPID(pcbnew.LIB_ID(lib, name))
         try:
             fp.SetField("Description", desc)
         except Exception:
             pass
+        set_3d_models.apply(fp)       # header 3D models (design.MODEL3D)
         for p in fp.Pads():
             num = p.GetNumber()
             n = D.NETS[ref].get(int(num)) if num.isdigit() else None   # J7: none at all
             if n:
                 p.SetNet(nets[n])
-                if ref == "J6" and n == "GND":   # boxed in by the ATtiny socket: solid, not spokes
+                if ref == "J3" and n == "GND":   # boxed in by tracks on the back: solid, not spokes
                     p.SetLocalZoneConnection(pcbnew.ZONE_CONNECTION_FULL)
             else:   # same name the schematic gives a pin with a no-connect flag
                 nc = pcbnew.NETINFO_ITEM(board, "unconnected-(%s-Pin_%s-Pad%s)" % (ref, num, num))
@@ -268,6 +270,7 @@ def place_all(board, nets):
     a, b = pad_xy(j5, 1), pad_xy(j5, 4)
     assert abs(a[0] - b[0]) < 1e-3, "JST pins must run along the edge"
     add("J6", True, [D.prog_pin(1), D.prog_pin(2)])
+    add("R1", True, [D.r1_pin(1), D.r1_pin(2)])
     add("J7", True, [D.lsm_pin2(1), D.lsm_pin2(2)])
 
     # Mounting holes and module outlines (board only, not in the schematic)
@@ -357,7 +360,7 @@ def route_all(board, fps, nets, netcode):
     holes = [(x, y, D.M3_HOLE_D / 2, KEEPOUT_M3) for (x, y) in D.M3_HOLES]
     holes += [(*D.lsm_hole(i), 1.35, KEEPOUT_M25) for i in range(2)]
 
-    order = ["UPDI", "CONFIRM", "BACK", "PUSH", "ENC_A", "ENC_B", "SDA", "SCL", "+5V", "+3V3", "GND"]
+    order = ["UPDI_TX", "UPDI", "CONFIRM", "BACK", "PUSH", "ENC_A", "ENC_B", "SDA", "SCL", "+5V", "+3V3", "GND"]
     idx = {n: k + 1 for k, n in enumerate(order)}
     routes = []
     tracks_so_far = []   # (net, layer, ax, ay, bx, by, width) and vias (net, 'via', x, y)
@@ -678,8 +681,10 @@ def silk(board, fps):
         board_text(board, name, x + 3.2, y, B, 0.8, True)
     board_text(board, "to Pi", 4.6, 10.4, B, 0.9, True)
     p1, p2 = D.prog_pin(1), D.prog_pin(2)
-    board_text(board, "UPDI", p1[0], p1[1] + 2.4, B, 0.8, True)
-    board_text(board, "GND", p2[0] - 0.4, p2[1] + 2.4, B, 0.8, True)
+    board_text(board, "RX", p1[0], p1[1] - 2.0, B, 0.8, True)
+    board_text(board, "TX", p2[0], p2[1] - 2.0, B, 0.8, True)
+    r1, r2 = D.r1_pin(1), D.r1_pin(2)
+    board_text(board, "R1 2.2k", r2[0] - 4.3, r2[1], B, 0.8, True)
 
 
 def main():

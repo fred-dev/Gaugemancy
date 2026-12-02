@@ -10,20 +10,20 @@ and prints @@RESULT@@{json}. Then blender/export_parts.py and blender/render_vie
 Units mm. Board coordinates: front view of the HW-787AB, origin top-left, x right, y DOWN;
 Blender (x, -y). z = 0 is the HW-787AB PCB front face, +z toward the viewer.
 
-The stack, front to back:
+The stack, front to back (no sockets: every board is soldered on 2.54 mm male headers):
   front plate 2.5 (perspex window, flexure buttons, knob hole)
   5.0 clearance (screen 3.3, encoder body 4.5)
   HW-787AB 1.2
-  4 x M3 x 11 mm nylon standoffs (Wurth 970110365, 6 mm hex) - the HW-787AB's header plugs into J1
+  3 mm: 4 x M3 x 3 mm nylon spacers; J1's header plastic (2.5) on the carrier front, its short
+        end soldered in the carrier, its long end through the HW-787AB (4.3 mm out of its front)
   carrier 1.6
-  8.5 mm sockets + 2.5 mm header plastic = 11 mm
-  ATtiny1616 and LSM6DS3TR-C (parts facing out; the LSM in J4 + J7, both its headers, and on
-  2 x M2.5 x 11 nylon standoffs)
-  clearance, base floor 3.0
+  2.5 mm: the module headers' plastic, on the carrier back
+  ATtiny1616 and LSM6DS3TR-C (parts facing out), soldered on the headers' long ends (the LSM on
+  J4 + J7, both its rows; its M2.5 holes are not used)
+  the header pins' ends (untrimmed), clearance, base floor 3.0
 
 Fixing:
-  4 x M3x12 countersunk from the front: plate -> HW-787AB -> top of each nylon standoff.
-  4 x M3x6 pan head from the back: carrier -> bottom of each standoff.
+  4 x M3x16 countersunk from the front: plate -> HW-787AB -> spacer -> carrier -> M3 nut.
   So the shell carries the whole electronics stack. The base is a tray inside the shell
   walls, fixed to the aluminium by 2 countersunk screws, and the shell is fixed to the
   base by 2 x M3x6 screws through the long walls into heat-set inserts (Adafruit 4256)
@@ -53,9 +53,10 @@ P = dict(
     enc=(53.45, 17.6), enc_body=12.0, enc_body_top=4.5, enc_shaft_d=6.9, enc_shaft_top=20.6,
     header=(10.9, 1.8), header_n=9, hdr_plastic=2.5, hdr_pin=6.0,     # header position: ESTIMATED
     # stack
-    standoff_len=11.0, standoff_af=6.0, carrier_t=1.6,     # nylon M3 standoffs: 6 mm hex
-    socket_h=8.5, mod_hdr_plastic=2.5, mod_t=1.6, mod_parts_h=2.9, mod_tail=3.05,
-    lsm_standoff_af=5.0,
+    spacer_len=3.0, spacer_d=5.0, carrier_t=1.6,            # nylon M3 spacers (Harwin R30-6700394)
+    nut_af=5.5, nut_t=2.4, screw_len=16.0,                  # M3 nut; M3x16 countersunk (overall length)
+    mod_hdr_plastic=2.5, mod_t=1.6, mod_parts_h=2.9,
+    hdr_long=6.0,       # header pin above its plastic (KiCad model 6.0; Sullins PREC 5.84), untrimmed
     # case
     wall=2.5, clr=0.3, corner_r=3.0, front_t=2.5, front_gap=5.0, rear_clear=1.0, floor_t=3.0,
     window=(9.5, 34.9, 11.5, 25.0), window_chamfer=0.8,
@@ -74,15 +75,18 @@ P = dict(
 
 # --------------------------------------------------------------------------- derived
 Z_HW_BACK = -P["pcb_t"]
-Z_CAR_FRONT = Z_HW_BACK - P["standoff_len"]
+Z_CAR_FRONT = Z_HW_BACK - P["spacer_len"]
 Z_CAR_BACK = Z_CAR_FRONT - P["carrier_t"]
-Z_MOD_IN = Z_CAR_BACK - P["socket_h"] - P["mod_hdr_plastic"]      # module face toward the carrier
+Z_MOD_IN = Z_CAR_BACK - P["mod_hdr_plastic"]      # module face toward the carrier
 Z_MOD_OUT = Z_MOD_IN - P["mod_t"]
-Z_DEEPEST = Z_MOD_OUT - max(P["mod_parts_h"], P["mod_tail"])
+Z_PIN_END = Z_MOD_IN - P["hdr_long"]               # the header pins' ends, through the modules
+Z_DEEPEST = min(Z_MOD_OUT - P["mod_parts_h"], Z_PIN_END)
+Z_NUT = Z_CAR_BACK - P["nut_t"]                    # the corner nuts' outer face
 Z_FLOOR_TOP = round(Z_DEEPEST - P["rear_clear"], 2)
 Z_BOTTOM = Z_FLOOR_TOP - P["floor_t"]
 Z_PLATE_IN = P["front_gap"]
 Z_PLATE_OUT = Z_PLATE_IN + P["front_t"]
+Z_SCREW_END = Z_PLATE_OUT - P["screw_len"]         # countersunk: length includes the head
 Z_SIDE = Z_FLOOR_TOP + P["rim_h"] / 2                            # side screw axis
 CAV = (-P["clr"], P["pcb_w"] + P["clr"], -P["clr"], P["pcb_h"] + P["clr"])
 OUT = (CAV[0] - P["wall"], CAV[1] + P["wall"], CAV[2] - P["wall"], CAV[3] + P["wall"])
@@ -264,9 +268,9 @@ for i, (sx, sy) in enumerate(P["sw"]):
         box(f"padrec{i}", TMP, sx - 3.3, ax1 - 0.4, sy - h + 0.4, sy + h - 0.4, Z_PLATE_OUT - P["btn_recess"],
             Z_PLATE_OUT + 1, r=0.8),
     ]
-# reliefs in the walls round the nylon standoffs (their hex corners reach 3.46 mm from the hole centre)
+# reliefs in the walls round the corner nuts and spacers (nut corners reach 3.18 mm from the hole centre)
 for i, (hx, hy) in enumerate(P["holes"]):
-    cuts.append(cyl(f"so_relief{i}", TMP, hx, hy, Z_CAR_BACK - 2.5, Z_HW_BACK + 0.6, P["standoff_af"] / math.sqrt(3) + 0.4))
+    cuts.append(cyl(f"so_relief{i}", TMP, hx, hy, Z_NUT - 0.6, Z_HW_BACK + 0.6, P["nut_af"] / math.sqrt(3) + 0.4))
 # JST-XH plug opening, left wall, centred on the socket (below the carrier's back face)
 cuts.append(box("jst_open", TMP, OUT[0] - 1, CAV[0] + 1, P["jst_cy"] - P["jst_open_w"] / 2, P["jst_cy"] + P["jst_open_w"] / 2,
                 Z_CAR_BACK - P["jst_open_h"], Z_CAR_BACK + 0.4))
@@ -296,6 +300,9 @@ for side, (yw, d) in {"top": (by0, +1), "bottom": (by1, -1)}.items():
 for i, (mx, my) in enumerate(P["mounts"]):                           # to the aluminium, countersunk
     cuts.append(cyl(f"mh{i}", TMP, mx, my, Z_BOTTOM - 1, Z_FLOOR_TOP + 1, P["m3_clear"] / 2))
     cuts.append(cyl(f"mcsk{i}", TMP, mx, my, Z_FLOOR_TOP - 1.55, Z_FLOOR_TOP + E, P["m3_clear"] / 2, r_top=P["csk_d"] / 2 + E))
+# the left rim is notched where the JST-XH socket and the Pi plug come through the wall
+cuts.append(box("jst_notch", TMP, bx0 - 1, bx0 + rt + 1, P["jst_cy"] - P["jst_open_w"] / 2, P["jst_cy"] + P["jst_open_w"] / 2,
+                Z_FLOOR_TOP, Z_FLOOR_TOP + P["rim_h"] + 1))
 boolean(base, cuts, 'DIFFERENCE')
 
 # =========================================================================== PERSPEX
@@ -314,13 +321,12 @@ for i, (sx, sy) in enumerate(P["sw"]):
     bw, bh = P["sw_body"]
     box(f"ref_switch{i}", REF, sx - bw / 2, sx + bw / 2, sy - bh / 2, sy + bh / 2, 0, P["plunger_top"] - 0.8)
     cyl(f"ref_plunger{i}", REF, sx, sy, 0, P["plunger_top"], 0.8, seg=16)
-hx0, hy0 = P["header"]
-box("ref_HW787_header", REF, hx0 - 1.27, hx0 + 2.54 * (P["header_n"] - 1) + 1.27, hy0 - 1.27, hy0 + 1.27,
-    Z_HW_BACK - P["hdr_plastic"], Z_HW_BACK)
+# J1's header (HW-787AB to carrier) and the module headers come with the carrier from KiCad
 for i, (hx, hy) in enumerate(P["holes"]):
-    hexprism(f"ref_standoff_M3_{i}", REF, hx, hy, Z_CAR_FRONT, Z_HW_BACK, P["standoff_af"])
-    cyl(f"ref_screw_back_{i}", REF, hx, hy, Z_CAR_BACK - 1.8, Z_CAR_BACK, 2.75, seg=24)
-# carrier board + its sockets, from KiCad (pcb/ -> enclosure/ref/hw787_carrier.glb)
+    cyl(f"ref_spacer_M3_{i}", REF, hx, hy, Z_CAR_FRONT, Z_HW_BACK, P["spacer_d"] / 2, seg=32)
+    hexprism(f"ref_nut_M3_{i}", REF, hx, hy, Z_NUT, Z_CAR_BACK, P["nut_af"])
+    cyl(f"ref_screw_end_{i}", REF, hx, hy, Z_SCREW_END, Z_NUT, 1.5, seg=24)
+# carrier board + its headers, from KiCad (pcb/ -> enclosure/ref/hw787_carrier.glb)
 glb = os.path.join(HERE, "ref", "hw787_carrier.glb")
 carrier_parts = []
 if os.path.exists(glb):
@@ -355,34 +361,17 @@ if os.path.exists(glb):
     board_mesh.name = "board"
     for o in carrier_parts:
         o.name = "ref_carrier_" + o.name
-# modules: ATtiny1616 and LSM6DS3TR-C (parts face out), headers, STEMMA QT sockets
+# modules: ATtiny1616 and LSM6DS3TR-C (parts face out), STEMMA QT sockets; their headers
+# (plastic on the carrier, pins through the modules) are in the KiCad model
 for nm, at, size in (("ATtiny1616", TINY_AT_BACK, TINY_SIZE), ("LSM6DS3TRC", LSM_AT_BACK, LSM_SIZE)):
     x0, y0, x1, y1 = module_rect(at, size)
     box(f"ref_{nm}", REF, x0, x1, y0, y1, Z_MOD_OUT, Z_MOD_IN)
-tx0, ty0, tx1, ty1 = module_rect(TINY_AT_BACK, TINY_SIZE)
-for ex in (1.27, 11.43):
-    x, _ = module_xy(TINY_AT_BACK, TINY_SIZE, ex, 0)
-    box(f"ref_tiny_hdr{ex}", REF, x - 1.27, x + 1.27, ty0 + 2.54, ty1 - 2.54, Z_MOD_IN, Z_MOD_IN + P["mod_hdr_plastic"])
-    box(f"ref_tiny_tails{ex}", REF, x - 0.4, x + 0.4, ty0 + 3.2, ty1 - 3.2, Z_MOD_OUT - P["mod_tail"], Z_MOD_OUT)
 for k, ey in enumerate((3.302, 27.178)):          # QT sockets at both short ends
     qx, qy = module_xy(TINY_AT_BACK, TINY_SIZE, 6.35, ey)
     box(f"ref_tiny_QT{k}", REF, qx - 3.0, qx + 3.0, qy - 2.15, qy + 2.15, Z_MOD_OUT - P["mod_parts_h"], Z_MOD_OUT)
-lx0, ly0, lx1, ly1 = module_rect(LSM_AT_BACK, LSM_SIZE)
-_, lhy = module_xy(LSM_AT_BACK, LSM_SIZE, 0, 2.54)
-box("ref_LSM_hdr", REF, lx0 + 1.27, lx1 - 1.27, lhy - 1.27, lhy + 1.27, Z_MOD_IN, Z_MOD_IN + P["mod_hdr_plastic"])
-box("ref_LSM_tails", REF, lx0 + 2.0, lx1 - 2.0, lhy - 0.4, lhy + 0.4, Z_MOD_OUT - P["mod_tail"], Z_MOD_OUT)
-xa, lhy2 = module_xy(LSM_AT_BACK, LSM_SIZE, 6.35, 15.24)      # second header (JP2), support only
-xb, _ = module_xy(LSM_AT_BACK, LSM_SIZE, 19.05, 15.24)
-box("ref_LSM_hdr2", REF, xb, xa, lhy2 - 1.27, lhy2 + 1.27, Z_MOD_IN, Z_MOD_IN + P["mod_hdr_plastic"])
-box("ref_LSM_tails2", REF, xb + 0.8, xa - 0.8, lhy2 - 0.4, lhy2 + 0.4, Z_MOD_OUT - P["mod_tail"], Z_MOD_OUT)
 for k, ex in enumerate((2.54, 22.86)):
     qx, qy = module_xy(LSM_AT_BACK, LSM_SIZE, ex, 8.89)
     box(f"ref_LSM_QT{k}", REF, qx - 2.15, qx + 2.15, qy - 3.0, qy + 3.0, Z_MOD_OUT - P["mod_parts_h"], Z_MOD_OUT)
-for k, (ex, ey) in enumerate(LSM_HOLES):
-    hx, hy = module_xy(LSM_AT_BACK, LSM_SIZE, ex, ey)
-    hexprism(f"ref_standoff_M25_{k}", REF, hx, hy, Z_MOD_IN, Z_CAR_BACK, P["lsm_standoff_af"])
-    cyl(f"ref_screw_LSM_{k}", REF, hx, hy, Z_MOD_OUT - 1.7, Z_MOD_OUT, 2.25, seg=24)
-    cyl(f"ref_screw_LSMf_{k}", REF, hx, hy, Z_CAR_FRONT, Z_CAR_FRONT + 1.7, 2.25, seg=24)
 for side in ("top", "bottom"):     # M3x6 pan heads sitting in the wall counterbores
     yy = OUT[2] if side == "top" else OUT[3]
     d = 1 if side == "top" else -1
@@ -413,7 +402,6 @@ for o in REF.objects:
     t, verts = bvh_of(o)
     for pn, (pt, _) in printed.items():
         if t.overlap(pt):
-            # the M3 standoff touching the printed bosses is intended contact, not a collision
             collisions.append(f"{o.name} x {pn}")
         best = min(((pt.find_nearest(v)[0] - v).length for v in verts[::max(1, len(verts) // 400)]
                     if pt.find_nearest(v)[0] is not None), default=99)
@@ -428,8 +416,10 @@ for o in list(PRINT.objects) + list(CUT.objects) + [x for x in REF.objects if x.
         col = (0.02, 0.02, 0.02, 1)
     if any(k in n for k in ("encoder", "plunger", "switch", "screw")):
         col = (0.75, 0.75, 0.78, 1)
-    if "standoff_M25" in n or "standoff_M3" in n:     # nylon
-        col = (0.08, 0.08, 0.08, 1)
+    if "spacer" in n:     # nylon
+        col = (0.92, 0.92, 0.88, 1)
+    if "nut" in n:
+        col = (0.75, 0.75, 0.78, 1)
     if n in ("ref_ATtiny1616", "ref_LSM6DS3TRC"):
         col = (0.1, 0.25, 0.6, 1)
     if "hdr" in n or "header" in n or "QT" in n:
@@ -453,7 +443,11 @@ result = {
     "outside_mm": [round(OUT[1] - OUT[0], 2), round(OUT[3] - OUT[2], 2), round(Z_PLATE_OUT - Z_BOTTOM, 2)],
     "shell": size(shell), "base": size(base),
     "z": {"plate_out": Z_PLATE_OUT, "hw_back": Z_HW_BACK, "carrier_front": Z_CAR_FRONT, "carrier_back": Z_CAR_BACK,
-          "module_in": Z_MOD_IN, "module_out": Z_MOD_OUT, "deepest": Z_DEEPEST, "floor_top": Z_FLOOR_TOP, "bottom": Z_BOTTOM},
+          "module_in": Z_MOD_IN, "module_out": Z_MOD_OUT, "pin_end": Z_PIN_END, "deepest": Z_DEEPEST,
+          "floor_top": Z_FLOOR_TOP, "bottom": Z_BOTTOM, "nut": Z_NUT, "screw_end": Z_SCREW_END},
+    "screw_past_nut": round(Z_NUT - Z_SCREW_END, 2),
+    "carrier_glb_lowest_z": round(min((o.matrix_world @ v.co).z for o in carrier_parts for v in o.data.vertices), 2) if carrier_parts else None,
+    "carrier_glb_highest_z": round(max((o.matrix_world @ v.co).z for o in carrier_parts for v in o.data.vertices), 2) if carrier_parts else None,
     "carrier_glb_parts": len(carrier_parts),
     "collisions": collisions,
     "closest": sorted(gaps.items(), key=lambda kv: kv[1])[:12],

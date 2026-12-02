@@ -2,6 +2,8 @@
 # Flash the ATtiny1616 over SerialUPDI from the Pi's UART (/dev/ttyAMA0).
 # Wiring (docs/programming.svg): Pi pin 8 (TX) -[2.2k]- node ; Pi pin 10 (RX) - node ;
 # node - ATtiny UPDI ; Pi pin 1 (3.3V) - Vin ; Pi pin 6 (GND) - G.
+# On the carrier board (../pcb) the resistor is on board: Pi pin 8 -> J6 TX, Pi pin 10 -> J6 RX,
+# with the panel plugged into the same Pi by its JST lead.
 #
 #   ./flash_attiny.sh ping                 check the UPDI link (expect "Ping response: 1E9421")
 #   ./flash_attiny.sh backup [dir]         read flash/eeprom/fuses to dir (default ~/i2cui/backup)

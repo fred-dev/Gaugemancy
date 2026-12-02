@@ -2,12 +2,18 @@
 
 The carrier joins the three boards of the Gaugemancy control panel without wires:
 
-  front (F.Cu side) : HW-787AB (OLED + encoder + CONFIRM/BACK) plugs into J1 (1x9 socket)
-  back  (B.Cu side) : Adafruit ATtiny1616 seesaw breakout #5690 into J2 + J3 (2 x 1x10 sockets)
-                      Adafruit LSM6DS3TR-C #4503 into J4 (1x9 socket) + J7 (1x5 socket, its second
-                      header, not connected: only holds the board) + 2 x M2.5 standoffs
+  Every board is SOLDERED on 2.54 mm male headers (no sockets): the headers go into the
+  carrier first, then the boards are soldered onto them.
+  front (F.Cu side) : HW-787AB (OLED + encoder + CONFIRM/BACK) on J1 (1x9 header), 3 mm above
+                      the carrier on 4 x M3 nylon spacers
+  back  (B.Cu side) : Adafruit ATtiny1616 seesaw breakout #5690 on J2 + J3 (2 x 1x10 headers)
+                      Adafruit LSM6DS3TR-C #4503 on J4 (1x9) + J7 (1x5, its second header, not
+                      connected: only holds the board); both sit on the headers' 2.5 mm plastic
+                      (the LSM's M2.5 holes are kept but not used)
                       JST-XH 4-pin side-entry J5 to the Pi (5V, GND, SDA, SCL)
-                      J6: 2-pin UPDI programming header (UPDI, GND) for the ATtiny
+                      J6: 2-pin programming header for the ATtiny: Pi TX and Pi RX. R1 (2.2k) on
+                      the board makes the SerialUPDI node (TX -> R1 -> UPDI <- RX), so
+                      reprogramming is two jumper wires; GND comes through the JST lead
 
 Board coordinates: mm, FRONT view (the HW-787AB side), origin = top-left corner,
 x right, y down. The board is exactly the HW-787AB's outline and holes.
@@ -41,6 +47,9 @@ LSM_AT_BACK = (23.0, 8.6)
 
 JST_AT_BACK_Y = 17.5                  # JST-XH centre line (pins), opening at the back-view right edge
 PROG_AT_BACK = (23.5, 4.6)            # J6 pin 1, pins going right (back view)
+R1_AT_BACK = (29.0, 7.6)              # R1 pad 1 (TX side), pad 2 7.62 mm further right (back view);
+                                      # clear of J6, the M2.5 standoff and J1's front pin labels
+R1_PITCH = 7.62
 
 # Nets: part -> pin -> net. Unlisted pins are left unconnected.
 NETS = {
@@ -49,25 +58,43 @@ NETS = {
     "J3": {1: "+5V", 2: "+3V3", 3: "GND", 7: "UPDI"},
     "J4": {1: "+3V3", 3: "GND", 4: "SCL", 5: "SDA"},
     "J5": {1: "+5V", 2: "GND", 3: "SDA", 4: "SCL"},
-    "J6": {1: "UPDI", 2: "GND"},
+    "J6": {1: "UPDI", 2: "UPDI_TX"},     # 1: Pi RX (pin 10), 2: Pi TX (pin 8), next to R1
+    "R1": {1: "UPDI_TX", 2: "UPDI"},
     "J7": {},      # support only: every pin left unconnected
 }
 
 PARTS = {   # ref: (symbol, value, footprint, pin names, description)
     "J1": ("Conn_01x09", "HW-787AB", "Connector_PinSocket_2.54mm:PinSocket_1x09_P2.54mm_Vertical", HW_HEADER,
-           "Socket for the HW-787AB screen + knob board (front)"),
+           "Soldered header: HW-787AB screen + knob board (front)"),
     "J2": ("Conn_01x10", "ATtiny1616 A", "Connector_PinSocket_2.54mm:PinSocket_1x10_P2.54mm_Vertical", TINY_ROW_L,
-           "Socket for the ATtiny1616 seesaw, pins 0..SCL (back)"),
+           "Soldered header: ATtiny1616, pins 0..SCL (back)"),
     "J3": ("Conn_01x10", "ATtiny1616 B", "Connector_PinSocket_2.54mm:PinSocket_1x10_P2.54mm_Vertical", TINY_ROW_R,
-           "Socket for the ATtiny1616 seesaw, VIN..11 (back)"),
+           "Soldered header: ATtiny1616, VIN..11 (back)"),
     "J4": ("Conn_01x09", "LSM6DS3TR-C", "Connector_PinSocket_2.54mm:PinSocket_1x09_P2.54mm_Vertical", LSM_ROW,
-           "Socket for the LSM6DS3TR-C motion sensor (back)"),
+           "Soldered header: LSM6DS3TR-C (back)"),
     "J5": ("Conn_01x04", "Pi JST-XH", "Connector_JST:JST_XH_S4B-XH-A_1x04_P2.50mm_Horizontal",
            ["5V", "GND", "SDA", "SCL"], "To the Raspberry Pi: 5V, GND, SDA, SCL"),
-    "J6": ("Conn_01x02", "UPDI", "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", ["UPDI", "GND"],
-           "ATtiny programming: Pi TX -> 2.2k -> UPDI <- Pi RX, plus GND"),
+    "J6": ("Conn_01x02", "UPDI Pi TX/RX", "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+           ["Pi RX", "Pi TX"],
+           "ATtiny programming: Pi RX (pin 10) and Pi TX (pin 8); GND through J5"),
+    "R1": ("R", "2.2k", "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal", ["TX", "UPDI"],
+           "SerialUPDI resistor: Pi TX -> 2.2k -> UPDI (1k..4.7k works)"),
     "J7": ("Conn_01x05", "LSM6DS3TR-C support", "Connector_PinSocket_2.54mm:PinSocket_1x05_P2.54mm_Vertical", LSM_ROW2,
-           "Socket for the LSM6DS3TR-C's second header: holds the board, not connected"),
+           "LSM6DS3TR-C second row: holds it, no nets"),
+}
+# The footprints stay the PinSocket ones (same 1.7 mm pads and 1.0 mm holes as the PinHeader
+# footprints, so the copper is the same); only their 3D models show what is soldered there:
+# ref: (model, rotate xyz deg, offset xyz mm). Every header has its plastic on the carrier,
+# its short end soldered in the carrier and its long end through the board it holds: J1's
+# long ends come 4.3 mm out of the HW-787AB's front (0.7 mm under the case's front plate);
+# on the back, only 1.4 mm of short ends comes out of the carrier's front, in the 3 mm gap.
+_HDR = "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x%02d_P2.54mm_Vertical.step"
+MODEL3D = {
+    "J1": (_HDR % 9, (0, 0, 0), (0, 0, 0)),
+    "J2": (_HDR % 10, (0, 0, 0), (0, 0, 0)),
+    "J3": (_HDR % 10, (0, 0, 0), (0, 0, 0)),
+    "J4": (_HDR % 9, (0, 0, 0), (0, 0, 0)),
+    "J7": (_HDR % 5, (0, 0, 0), (0, 0, 0)),
 }
 
 
@@ -110,6 +137,10 @@ def hw_pin(k):
 
 def prog_pin(k):
     return back_to_front(PROG_AT_BACK[0] + 2.54 * (k - 1), PROG_AT_BACK[1])
+
+
+def r1_pin(k):
+    return back_to_front(R1_AT_BACK[0] + R1_PITCH * (k - 1), R1_AT_BACK[1])
 
 
 def module_rect_front(at_back, size):
